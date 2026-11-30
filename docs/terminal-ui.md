@@ -178,3 +178,11 @@ The texture packs screen lists the installed texture packs, below two actions:
 Press `u` on a texture pack tagged `[U]` to update only that one. Updating replaces the texture pack's folder with the new release, without asking.
 
 Texture packs with no author or release in their `texture_pack.conf` can't be matched to a ContentDB package, so they are never available for update.
+
+## Worlds
+
+The worlds screen lists the worlds with their game and where they were found, the same list as [`luma worlds list`](../cli#worlds-list). Press `enter` on a world to see its game and the mods it loads, as [`luma worlds show`](../cli#worlds-show) does. Scroll the details with up/down and pgup/pgdown.
+
+Started with [`-w`](../global-flags#--world), luma opens that world's details first, and marks it with `*` in the list. If the world can't be found, the main menu shows a warning instead. `LUMA_LUANTI_WORLD` doesn't open a world in the terminal UI.
+
+Worlds are read only, nothing on these screens changes them.

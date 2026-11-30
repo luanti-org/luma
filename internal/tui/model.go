@@ -38,6 +38,8 @@ const (
 	screenBrowse
 	screenBrowseDetail
 	screenBrowseInstall
+	screenWorlds
+	screenWorldDetail
 )
 
 // Used until the first tea.WindowSizeMsg arrives.
@@ -178,22 +180,32 @@ type model struct {
 	browseInstallErr   error
 	browseMissing      []update.MissingDep // required dependencies the last run left out
 
+	worlds            []content.ListedWorld
+	worldsWarn        error
+	worldsCursor      int
+	selectedWorldPath string // the -w world, "" if none
+	worldStartErr     error  // why the -w world couldn't be opened, shown on the menu
+	worldInfo         content.WorldInfo
+	worldInfoErr      error
+	worldScroll       int // first detail line shown
+
 	bulbOn        bool
 	bulbStuttered bool // the current on stretch is the short gap inside a dip
 }
 
 // New returns the initial TUI model, ready to pass to tea.NewProgram.
 // engWarn is the warning from engine detection, shown on the main menu.
-func New(engInfo engine.Info, engWarn error) model {
+// world is the -w value, its detail screen opens first; "" for none.
+func New(engInfo engine.Info, engWarn error, world string) model {
 	lipgloss.HasDarkBackground() // query now, before bubbletea owns stdin and eats the reply
 	cdb := contentdb.New("")
 	cdb.HTTPClient = &http.Client{Timeout: cdbRequestTimeout} // don't share/mutate http.DefaultClient
 	cdb.UserAgent = version.UserAgent(engInfo.Version)
 
-	return model{
+	m := model{
 		screen:  screenMenu,
 		cursor:  0,
-		choices: []string{"Browse ContentDB", "Manage mods", "Manage games", "Manage texture packs", "Quit"},
+		choices: []string{"Browse ContentDB", "Mods", "Games", "Texture packs", "Worlds", "Quit"},
 		engInfo: engInfo,
 		engWarn: engWarn,
 		cdb:     cdb,
@@ -201,6 +213,11 @@ func New(engInfo engine.Info, engWarn error) model {
 		height:  defaultHeight,
 		bulbOn:  true,
 	}
+	if world != "" {
+		m = m.openStartWorld(world)
+	}
+
+	return m
 }
 
 func (m model) Init() tea.Cmd {
@@ -338,6 +355,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateBrowseDetail(keyMsg)
 	case screenBrowseInstall:
 		return m.updateBrowseInstall(keyMsg)
+	case screenWorlds:
+		return m.updateWorlds(keyMsg)
+	case screenWorldDetail:
+		return m.updateWorldDetail(keyMsg)
 	}
 
 	return m, nil
@@ -371,6 +392,10 @@ func (m model) View() string {
 		return m.viewBrowseDetail()
 	case screenBrowseInstall:
 		return m.viewBrowseInstall()
+	case screenWorlds:
+		return m.viewWorlds()
+	case screenWorldDetail:
+		return m.viewWorldDetail()
 	default:
 		return m.viewMenu()
 	}

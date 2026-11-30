@@ -1,12 +1,44 @@
 package tui
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 )
 
-var helpKeyStyle = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#7B3FC4", Dark: "#B48CFF"})
+var (
+	accentColor   = lipgloss.AdaptiveColor{Light: "#7B3FC4", Dark: "#B48CFF"}
+	helpKeyStyle  = lipgloss.NewStyle().Foreground(accentColor)
+	selectedStyle = lipgloss.NewStyle().Foreground(accentColor).Bold(true)
+	sgrPattern    = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+)
+
+// selectRow highlights the unstyled text of a rendered row when selected, styled tags keep their color.
+func selectRow(line string, selected bool) string {
+	if !selected {
+		return line
+	}
+
+	var b strings.Builder
+	styled, last := false, 0
+	plain := func(text string) {
+		if text != "" && !styled {
+			text = selectedStyle.Render(text)
+		}
+		b.WriteString(text)
+	}
+	for _, loc := range sgrPattern.FindAllStringIndex(line, -1) {
+		plain(line[last:loc[0]])
+		code := line[loc[0]:loc[1]]
+		b.WriteString(code)
+		styled = code != "\x1b[0m" && code != "\x1b[m"
+		last = loc[1]
+	}
+	plain(line[last:])
+
+	return b.String()
+}
 
 // helpLine renders "| key action | key action |" from key/action pairs, with the keys colored,
 // wrapped between items to fit width. width <= 0 disables wrapping.

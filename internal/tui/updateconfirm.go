@@ -260,7 +260,7 @@ func (m model) viewUpdateConfirm() string {
 		if m.confirmCursor == i {
 			cursor = ">"
 		}
-		s += truncate(fmt.Sprintf("%s %s", cursor, m.confirmRowLabel(row)), m.width) + "\n"
+		s += selectRow(truncate(fmt.Sprintf("%s %s", cursor, m.confirmRowLabel(row)), m.width), m.confirmCursor == i) + "\n"
 	}
 
 	s += "\n" + help

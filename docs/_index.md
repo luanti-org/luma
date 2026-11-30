@@ -6,7 +6,7 @@ editURL: https://github.com/luanti-org/luma/edit/main/docs/_index.md
 > [!WARNING]
 > This tool is a work in progress. Expect missing features, rough edges, changes and docs being out of date until completion.
 
-Luma manages the mods, games and texture packs of a Luanti install, with ContentDB integration. Future work includes managing worlds too.
+Luma manages the mods, games and texture packs of a Luanti install, with ContentDB integration. It also lists worlds and shows which mods each one loads. Future work includes changing worlds too.
 
 It has two modes:
 

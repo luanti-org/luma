@@ -92,7 +92,7 @@ func (m model) viewModDetail() string {
 			if tag == "[!]" {
 				line = strings.Replace(line, "[!]", util.WarnStyle.Render("[!]"), 1)
 			}
-			s += line + "\n"
+			s += selectRow(line, m.modpackModsCursor == i) + "\n"
 		}
 
 		pad := rows - (end - start)

@@ -10,6 +10,7 @@ Global flags apply to both the terminal UI and the command line. They go before 
 | `--dir <path>`, `-d <path>` | use the Luanti install at `<path>`, defaults to [`LUMA_LUANTI_INSTALL_DIR`](#luma_luanti_install_dir) if set, else the current directory |
 | `--flatpak` | use the Luanti flatpak install |
 | `--engine-version <version>`, `-e <version>` | override the detected engine version |
+| `--world <name\|path>`, `-w <name\|path>` | the world to use, defaults to [`LUMA_LUANTI_WORLD`](#luma_luanti_world) if set |
 | `--version` | print the luma version and exit |
 
 `--dir` and `--flatpak` can't be used together. If no install is found, luma exits with an error.
@@ -59,3 +60,22 @@ If none of these work, luma exits with an error asking for `--engine-version`.
     luma -e 5.18-dev --flatpak
 
 The version must be one ContentDB knows. If its major.minor differs from the detected version, luma prints a warning and uses the override. Content picked for the wrong engine version may not load.
+
+## --world
+
+Picks a world for the commands that use one, such as [`worlds show`](../cli#worlds-show). Commands that don't use a world ignore it.
+
+    luma -w survival worlds show
+    luma -w /srv/luanti/worlds/survival worlds show
+
+* a value with a path separator, or that is an existing folder, is a path. A path may also point at the world's `world.mt`
+* anything else is a world name, looked up as `world_name` in `world.mt` first, then as a folder name, among the worlds Luanti finds (see [worlds](../cli#worlds)). A name that matches more than one world is an error, use a path instead
+* in the terminal UI, the world's details open first
+
+## LUMA_LUANTI_WORLD
+
+Sets the world to use when `-w` isn't given:
+
+    export LUMA_LUANTI_WORLD=survival
+
+It applies only where a command reads a world without `-w`: [`worlds show`](../cli#worlds-show) with no world named. It doesn't mark a world in `worlds list` or open one in the terminal UI, and it is never used to pick where content is installed.

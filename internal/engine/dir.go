@@ -31,12 +31,9 @@ func DetectDir(dir string) (Info, error) {
 	if abs, err := filepath.Abs(dir); err == nil {
 		root = abs
 	}
-	info := Info{
-		Source:      root,
-		ModsDir:     filepath.Join(root, "mods"),
-		GamesDir:    filepath.Join(root, "games"),
-		TexturesDir: filepath.Join(root, "textures"),
-	}
+	info := Info{Source: root}
+	// treated as RUN_IN_PLACE until the binary says otherwise
+	setUserPaths(&info, root, true, true)
 
 	out, err := readVersionOutput(dir)
 	if err != nil {
@@ -53,9 +50,7 @@ func DetectDir(dir string) (Info, error) {
 	// otherwise user content lives at the engine's own user path
 	if runInPlace, ok := parseRunInPlace(out); ok && !runInPlace {
 		if userPath, err := userDataPath(); err == nil {
-			info.ModsDir = filepath.Join(userPath, "mods")
-			info.GamesDir = filepath.Join(userPath, "games")
-			info.TexturesDir = filepath.Join(userPath, "textures")
+			setUserPaths(&info, userPath, false, true)
 		}
 	}
 

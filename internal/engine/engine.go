@@ -20,6 +20,9 @@ const (
 	InstallEnvFlatpak = "FLATPAK"
 )
 
+// WorldEnv picks the world without -w/--world: a path or a world name.
+const WorldEnv = "LUMA_LUANTI_WORLD"
+
 // ErrProtocolUnknown means the engine version was read, but the protocol table has no entry for it
 var ErrProtocolUnknown = errors.New("engine: protocol version unknown for this engine version")
 
@@ -34,6 +37,11 @@ type Info struct {
 	GamesDir    string // where this install's games live
 	TexturesDir string //where this install's texture packs live
 	ViaFlatpak  bool   // true if Source is a flatpak install
+
+	// WorldsDirs lists LUANTI_WORLD_PATH dirs first, then the user path's worlds/
+	WorldsDirs []string
+	// MapDir is map-dir from the default minetest.conf, "" if unset or relative
+	MapDir string
 }
 
 var (

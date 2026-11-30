@@ -367,7 +367,7 @@ func (m model) viewBrowseInstall() string {
 		return " "
 	}
 
-	s += truncate(cursor(browseDialogGame)+" "+m.browseDialogLabel(browseDialogGame), m.width) + "\n"
+	s += selectRow(truncate(cursor(browseDialogGame)+" "+m.browseDialogLabel(browseDialogGame), m.width), m.browseDialogCursor == browseDialogGame) + "\n"
 	s += "\n"
 
 	var body []styledLine
@@ -427,7 +427,7 @@ func (m model) viewBrowseInstall() string {
 	s += "\n"
 
 	for _, row := range []int{browseDialogContinue, browseDialogCancel} {
-		s += truncate(cursor(row)+" "+m.browseDialogLabel(row), m.width) + "\n"
+		s += selectRow(truncate(cursor(row)+" "+m.browseDialogLabel(row), m.width), m.browseDialogCursor == row) + "\n"
 	}
 
 	return s + "\n" + help

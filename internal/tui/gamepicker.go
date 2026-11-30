@@ -104,7 +104,7 @@ func (m model) viewGamePicker() string {
 			label = gameLabel(m.pickerGames[i-1])
 		}
 
-		s += truncate(fmt.Sprintf("%s %s", cursor, label), m.width) + "\n"
+		s += selectRow(truncate(fmt.Sprintf("%s %s", cursor, label), m.width), m.pickerCursor == i) + "\n"
 	}
 
 	s += strings.Repeat("\n", rows-(end-start))

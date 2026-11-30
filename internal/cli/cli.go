@@ -35,6 +35,7 @@ type ctx struct {
 	eng    engine.Info
 	detect DetectFunc // nil once eng is set
 	cdb    *contentdb.Client
+	world  WorldFlag
 	stdout io.Writer
 	stderr io.Writer
 
@@ -87,6 +88,13 @@ var commands = map[string]noun{
 			"update":   {"[-n] [-x a,b] [name...]", "update the named texture packs, or all outdated texture packs if none are named", texturepacksUpdate},
 		},
 	},
+	"worlds": {
+		summary: "list worlds and show what they load",
+		verbs: map[string]verb{
+			"list": {"[--names]", "list worlds, marking the -w world", worldsList},
+			"show": {"[name|path]", "show a world's game and the mods it loads, the -w world if none is named", worldsShow},
+		},
+	},
 }
 
 // topLevel holds the commands with no noun, for getting content of any type. Their names must not be nouns.
@@ -123,11 +131,11 @@ func Commands() []Command {
 
 // Run executes the command in args and returns the process exit code.
 // detect runs only once a command has parsed its flags, so help and usage errors work outside an install.
-func Run(args []string, detect DetectFunc, stdout, stderr io.Writer) int {
+func Run(args []string, detect DetectFunc, world WorldFlag, stdout, stderr io.Writer) int {
 	cdb := contentdb.New("")
 	cdb.HTTPClient = &http.Client{Timeout: cdbRequestTimeout} // don't share/mutate http.DefaultClient
 
-	c := &ctx{detect: detect, cdb: cdb, stdout: stdout, stderr: stderr, stdin: os.Stdin}
+	c := &ctx{detect: detect, cdb: cdb, world: world, stdout: stdout, stderr: stderr, stdin: os.Stdin}
 	c.interactive = isatty.IsTerminal(os.Stdin.Fd()) || isatty.IsCygwinTerminal(os.Stdin.Fd())
 
 	return c.run(args)

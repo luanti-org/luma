@@ -337,7 +337,7 @@ func (m model) viewMods() string {
 		case row == modsCmdUpdateAll && countModUpdateErrs(m.modUpdateResults) > 0:
 			line = styleFrom(line, "[last run:", util.WarnStyle)
 		}
-		s += line + "\n"
+		s += selectRow(line, m.modsCursor == row) + "\n"
 	}
 	s += "\n"
 
@@ -374,7 +374,7 @@ func (m model) viewMods() string {
 			line = strings.Replace(line, "[U]", util.UpdateTagStyle.Render("[U]"), 1)
 		}
 
-		s += line + "\n"
+		s += selectRow(line, m.modsCursor == i+modsRowCount) + "\n"
 	}
 
 	pad := rows - (end - start)
