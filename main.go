@@ -24,6 +24,7 @@ func main() {
 	root := pflag.StringP("dir", "d", "", "path to the Luanti install. Defaults to "+engine.InstallEnv+" if set, else the current directory.")
 	flatpak := pflag.Bool("flatpak", false, "use the Luanti flatpak install ("+engine.DefaultFlatpakAppID+")")
 	engineVersion := pflag.StringP("engine-version", "e", "", "override the detected engine version, e.g. 5.17. Use only if detection fails or you know what you're doing")
+	world := pflag.StringP("world", "w", "", "the world to use, a name or a path. Defaults to "+engine.WorldEnv+" if set, only for commands that use a world")
 	showVersion := pflag.Bool("version", false, "print the luma version and exit")
 
 	pflag.Usage = func() { help.Print(pflag.CommandLine.Output(), pflag.CommandLine) }
@@ -57,8 +58,13 @@ func main() {
 		})
 	}
 
+	worldFlag := cli.WorldFlag{Value: *world, Explicit: pflag.CommandLine.Changed("world")}
+	if !worldFlag.Explicit {
+		worldFlag.Value = os.Getenv(engine.WorldEnv)
+	}
+
 	if pflag.NArg() > 0 {
-		os.Exit(cli.Run(pflag.Args(), detect, os.Stdout, os.Stderr))
+		os.Exit(cli.Run(pflag.Args(), detect, worldFlag, os.Stdout, os.Stderr))
 	}
 
 	engineInfo, warn, fatal := detect()
@@ -67,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	p := tea.NewProgram(tui.New(engineInfo, warn), tea.WithAltScreen())
+	p := tea.NewProgram(tui.New(engineInfo, warn, *world), tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		fmt.Println("error running program:", err)
 		os.Exit(1)

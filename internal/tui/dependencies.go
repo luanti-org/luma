@@ -375,7 +375,7 @@ func (m model) viewModDeps() string {
 
 	var lines []string
 	statuses := make(map[int]string) // line index to its status, styled after truncation
-	cursorLine := 0
+	cursorLine, selLine := 0, -1
 	for i, d := range m.deps {
 		if i == 0 && !d.Optional {
 			lines = append(lines, "required:")
@@ -387,6 +387,7 @@ func (m model) viewModDeps() string {
 		cursor := " "
 		if m.depsCursor == i {
 			cursor = ">"
+			selLine = len(lines)
 		}
 		if i == min(m.depsCursor, len(m.deps)-1) {
 			cursorLine = len(lines)
@@ -417,11 +418,12 @@ func (m model) viewModDeps() string {
 		below = append(below, styledLine{text: "  (nothing to install from ContentDB)"})
 	}
 	for i, action := range actions {
+		var style *lipgloss.Style
 		cursor := " "
 		if m.depsCursor == len(m.deps)+i {
-			cursor = ">"
+			cursor, style = ">", &selectedStyle
 		}
-		below = append(below, styledLine{text: fmt.Sprintf("%s %s", cursor, m.depsActionLabel(action))})
+		below = append(below, styledLine{text: fmt.Sprintf("%s %s", cursor, m.depsActionLabel(action)), style: style})
 	}
 	if results := m.depsResultLines(); len(results) > 0 {
 		below = append(below, styledLine{})
@@ -445,7 +447,7 @@ func (m model) viewModDeps() string {
 			stop := min(statusCol+len(statuses[i]), len(line))
 			line = line[:statusCol] + style.Render(line[statusCol:stop]) + line[stop:]
 		}
-		s += line + "\n"
+		s += selectRow(line, i == selLine) + "\n"
 	}
 
 	s += strings.Repeat("\n", rows-(end-start))

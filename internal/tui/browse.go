@@ -346,7 +346,7 @@ func (m model) viewBrowse() string {
 			line = strings.Replace(line, "[I]", browseInstalledStyle.Render("[I]"), 1)
 		}
 
-		s += line + "\n"
+		s += selectRow(line, i == m.browseCursor) + "\n"
 		s += browseDescStyle.Render(truncate("        "+p.ShortDescription, m.width)) + "\n"
 	}
 

@@ -1,6 +1,6 @@
 # luma
 
-A terminal UI and command line tool for installing, updating, and managing Luanti packages (mods, games, texture packs), with ContentDB integration. Managing worlds and mod settings is planned.
+A terminal UI and command line tool for installing, updating, and managing Luanti packages (mods, games, texture packs), with ContentDB integration. It also lists worlds and shows which mods each one loads. Changing worlds and editing mod settings are planned.
 
 **Status: Beta.** Many features work but may have bugs!
 

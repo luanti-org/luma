@@ -25,6 +25,7 @@ Global flags:
 const footer = `
 Environment:
   LUMA_LUANTI_INSTALL_DIR    the install to use without --dir or --flatpak: a path, or FLATPAK for the flatpak
+  LUMA_LUANTI_WORLD          the world to use without -w, for the worlds commands
 
 Run 'luma <command> --help' for its usage.
 Run with no command or only --dir to open the Terminal UI.

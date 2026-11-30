@@ -256,7 +256,7 @@ func (m model) viewTexturepacks() string {
 		case row == texturepacksCmdUpdateAll && countTexturepackUpdateErrs(m.texturepackUpdateResults) > 0:
 			line = styleFrom(line, "[last run:", util.WarnStyle)
 		}
-		s += line + "\n"
+		s += selectRow(line, m.texturepacksCursor == row) + "\n"
 	}
 	s += "\n"
 
@@ -294,7 +294,7 @@ func (m model) viewTexturepacks() string {
 			line = strings.Replace(line, "[!]", util.WarnStyle.Render("[!]"), 1)
 		}
 
-		s += line + "\n"
+		s += selectRow(line, m.texturepacksCursor == i+texturepacksRowCount) + "\n"
 	}
 
 	pad := rows - (end - start)

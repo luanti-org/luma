@@ -30,9 +30,8 @@ func DetectFlatpak(appID string) (Info, error) {
 		// flatpak apps get their own HOME, set via MINETEST_USER_PATH in
 		// the launcher script inside the sandbox; confirmed for org.luanti.luanti
 		userPath := filepath.Join(home, ".var", "app", appID, ".minetest")
-		info.ModsDir = filepath.Join(userPath, "mods")
-		info.GamesDir = filepath.Join(userPath, "games")
-		info.TexturesDir = filepath.Join(userPath, "textures")
+		// the sandbox doesn't see luma's LUANTI_WORLD_PATH
+		setUserPaths(&info, userPath, false, false)
 	}
 	if loc, err := flatpakLocation(appID); err == nil {
 		info.Source = filepath.Join(loc, "files")

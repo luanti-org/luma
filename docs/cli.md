@@ -328,3 +328,47 @@ Updates the named texture packs, or all outdated texture packs if none are named
 * naming a texture pack that is not installed, as an argument or in `--exclude`, is an error, and nothing is updated
 * named texture packs with no update, or no author or release in their `texture_pack.conf`, are reported and skipped
 * if an update fails, the rest still go ahead, and luma exits with code 1 after reporting how many failed
+
+## worlds
+
+Worlds are found the way Luanti finds them: every folder in `LUANTI_WORLD_PATH` (or the older `MINETEST_WORLD_PATH`), then `worlds/` in Luanti's user data folder. A world is a folder with a `world.mt` naming its game, or an old world with only `map_meta.txt`. With `--flatpak`, only the flatpak's own `worlds/` folder is used, since the flatpak doesn't see luma's environment.
+
+A server can also run a world from anywhere, set with `map-dir` in `minetest.conf`. luma reads `map-dir` from the `minetest.conf` Luanti uses by default and lists that world too, if the path is absolute. If it's missing or not a world, luma prints a warning and lists the rest. For any other world, pass its path with [`-w`](../global-flags#--world).
+
+These commands only read worlds, they never change them.
+
+### worlds list
+
+Lists the worlds with their name, game, folder, where they were found, and path. The name is `world_name` from `world.mt`, else the folder name.
+
+    luma worlds list
+    luma worlds list --names           # only the names, one per line
+    luma -w survival worlds list       # mark the survival world with *
+
+| source | meaning |
+| --- | --- |
+| `worlds` | Luanti's `worlds/` folder |
+| `env` | a folder in `LUANTI_WORLD_PATH` |
+| `map-dir` | `map-dir` in `minetest.conf` |
+| `-w` | the `-w` path, outside the folders above |
+
+* only `-w` marks a world, `LUMA_LUANTI_WORLD` alone doesn't change the output
+* `--names` is never marked and never adds the `-w` world, so it is safe for scripts
+
+### worlds show
+
+Shows a world's game and the mods it loads, grouped by where they come from:
+
+* game mods, from the world's game, or its own `game/` folder if it has one
+* `worldmods/`, always loaded, replacing a game mod of the same name
+* mods from `mods/` enabled in `world.mt`, replacing a game or `worldmods/` mod of the same name
+* mods enabled in `world.mt` but not found
+* conflicts: two mods from the same place with the same name. Luanti refuses to start the world, except that up to 5.17 two such mods directly in one folder are not an error, and only one of them is loaded
+
+    luma worlds show survival
+    luma worlds show /srv/luanti/worlds/survival
+    luma -w survival worlds show
+
+The world is the one named, else the [`-w`](../global-flags#--world) world, else `LUMA_LUANTI_WORLD`. A name is looked up as `world_name` first, then as a folder name, and must match only one world. A path may also point at the world's `world.mt`.
+
+A world with its own `game/` folder doesn't load `mods/` at all.

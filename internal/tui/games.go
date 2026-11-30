@@ -256,7 +256,7 @@ func (m model) viewGames() string {
 		case row == gamesCmdUpdateAll && countGameUpdateErrs(m.gameUpdateResults) > 0:
 			line = styleFrom(line, "[last run:", util.WarnStyle)
 		}
-		s += line + "\n"
+		s += selectRow(line, m.gamesCursor == row) + "\n"
 	}
 	s += "\n"
 
@@ -294,7 +294,7 @@ func (m model) viewGames() string {
 			line = strings.Replace(line, "[!]", util.WarnStyle.Render("[!]"), 1)
 		}
 
-		s += line + "\n"
+		s += selectRow(line, m.gamesCursor == i+gamesRowCount) + "\n"
 	}
 
 	pad := rows - (end - start)

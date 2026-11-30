@@ -112,6 +112,9 @@ func (m model) updateMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.screen = screenTexturepacks
 		case 4:
+			m.scanWorlds()
+			m.screen = screenWorlds
+		case 5:
 			return m, tea.Quit
 		}
 	}
@@ -128,7 +131,7 @@ func (m model) viewMenu() string {
 		if m.cursor == i {
 			cursor = ">"
 		}
-		s += fmt.Sprintf("%s %s\n", cursor, choice)
+		s += selectRow(fmt.Sprintf("%s %s", cursor, choice), m.cursor == i) + "\n"
 	}
 
 	s += fmt.Sprintf("\nmods dir:  %s\n", m.engInfo.ModsDir)
@@ -137,6 +140,9 @@ func (m model) viewMenu() string {
 	s += fmt.Sprintf("engine:    %s\n", formatEngineInfo(m.engInfo))
 	if m.engWarn != nil {
 		s += wrapLabeled("warning:   ", []string{m.engWarn.Error()}, m.width)
+	}
+	if m.worldStartErr != nil {
+		s += wrapLabeled("warning:   ", []string{m.worldStartErr.Error()}, m.width)
 	}
 	s += "\n" + helpLine(m.width, "up/down", "to move", "enter", "to select", "q", "to quit") + "\n"
 
