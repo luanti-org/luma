@@ -9,10 +9,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/luanti-org/luma/internal/content"
 	"github.com/luanti-org/luma/internal/contentdb"
 	"github.com/luanti-org/luma/internal/update"
 	"github.com/luanti-org/luma/internal/util"
 )
+
+// browseFilterMods is the index of the Mods tab in browseFilters.
+const browseFilterMods = 1
 
 // browseFilters are the type tabs on the browse screen, "" shows every type.
 var browseFilters = []struct {
@@ -53,8 +57,33 @@ type browseRetryMsg struct {
 
 // openBrowse shows the browse screen, fetching the package list on the first visit.
 func (m model) openBrowse() (tea.Model, tea.Cmd) {
+	m.browseWorld = nil
+	m.browseReturn = screenMenu
 	m.screen = screenBrowse
 	m.browseInstalled = update.ScanInstalledReleases(m.engInfo)
+
+	if m.browsePackages != nil || m.browseLoading {
+		return m, nil
+	}
+	return m.startBrowseFetch(update.PackageListMaxAge)
+}
+
+// openBrowseForWorld opens the browse screen locked to mods and targeting w's worldmods/.
+func (m model) openBrowseForWorld(w content.World, ret screen) (tea.Model, tea.Cmd) {
+	target, err := inspectWorldTarget(w, m.engInfo)
+	if err != nil {
+		return m, nil
+	}
+
+	m.browseWorld = target
+	m.browseReturn = ret
+	m.browseFilter = browseFilterMods
+	m.browseCursor = 0
+	m.browseQuery = ""
+	m.browseTyping = false
+	m.browseQueryPos = 0
+	m.screen = screenBrowse
+	m.browseInstalled = update.ScanInstalledReleases(m.browseEngInfo())
 
 	if m.browsePackages != nil || m.browseLoading {
 		return m, nil
@@ -111,6 +140,9 @@ func (m model) browseList() []contentdb.Package {
 // browseRows is how many packages fit on screen, each takes two lines.
 func (m model) browseRows() int {
 	chrome := 9 + strings.Count(m.browseHelp(), "\n")
+	if m.browseWorld != nil {
+		chrome -= 2
+	}
 	if m.browseSearchShown() {
 		chrome += 2
 	}
@@ -123,13 +155,23 @@ func (m model) browseSearchShown() bool {
 
 func (m model) browseHelp() string {
 	if m.browseTyping {
-		return helpLine(m.width, "up/down/pgup/pgdown", "to move", "left/right/home/end", "to edit", "tab", "to filter", "enter", "to keep search", "ctrl+u", "to clear", "esc", "to cancel search")
+		pairs := []string{"up/down/pgup/pgdown", "to move", "left/right/home/end", "to edit"}
+		if m.browseWorld == nil {
+			pairs = append(pairs, "tab", "to filter")
+		}
+		pairs = append(pairs, "enter", "to keep search", "ctrl+u", "to clear", "esc", "to cancel search")
+		return helpLine(m.width, pairs...)
 	}
 	back := "to go back"
 	if m.browseQuery != "" {
 		back = "to clear search"
 	}
-	return helpLine(m.width, "up/down/pgup/pgdown", "to move", "enter", "for details", "/", "to search", "tab or 1-4", "to filter", "r", "to refresh", "esc/backspace", back, "q", "to quit")
+	pairs := []string{"up/down/pgup/pgdown", "to move", "enter", "for details", "/", "to search"}
+	if m.browseWorld == nil {
+		pairs = append(pairs, "tab or 1-4", "to filter")
+	}
+	pairs = append(pairs, "r", "to refresh", "esc/backspace", back, "q", "to quit")
+	return helpLine(m.width, pairs...)
 }
 
 // setBrowseQuery changes the search, moving the cursor to the top if it changed.
@@ -199,7 +241,11 @@ func (m model) setBrowseFilter(filter int) model {
 func (m model) updateBrowse(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.browseTyping {
 		switch msg.String() {
-		case "up", "down", "pgup", "pgdown", "tab", "shift+tab":
+		case "up", "down", "pgup", "pgdown":
+		case "tab", "shift+tab":
+			if m.browseWorld != nil {
+				return m, nil
+			}
 		default:
 			return m.updateBrowseSearch(msg), nil
 		}
@@ -220,7 +266,22 @@ func (m model) updateBrowse(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.browseQueryPos = 0
 			m = m.setBrowseQuery("")
 		} else {
-			m.screen = screenMenu
+			switch m.browseReturn {
+			case screenWorldDetail:
+				m = m.refreshWorldDetail()
+				m.screen = screenWorldDetail
+			case screenMods:
+				if !m.modActionInProgress && m.modsWorld != nil {
+					if target, err := inspectWorldTarget(m.modsWorld.info.World, m.engInfo); err == nil {
+						m.modsWorld = target
+					}
+					m.mods, m.modsErr = scanModsDir(m.modsDir(), true)
+					m.modsCursor = min(m.modsCursor, max(modsRowCount+len(m.mods)-1, 0))
+				}
+				m.screen = screenMods
+			default:
+				m.screen = screenMenu
+			}
 		}
 
 	case "up", "k":
@@ -242,13 +303,19 @@ func (m model) updateBrowse(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.browseCursor = last
 
 	case "tab", "right", "l":
-		m = m.setBrowseFilter((m.browseFilter + 1) % len(browseFilters))
+		if m.browseWorld == nil {
+			m = m.setBrowseFilter((m.browseFilter + 1) % len(browseFilters))
+		}
 
 	case "shift+tab", "left", "h":
-		m = m.setBrowseFilter((m.browseFilter + len(browseFilters) - 1) % len(browseFilters))
+		if m.browseWorld == nil {
+			m = m.setBrowseFilter((m.browseFilter + len(browseFilters) - 1) % len(browseFilters))
+		}
 
 	case "1", "2", "3", "4":
-		m = m.setBrowseFilter(int(key[0] - '1'))
+		if m.browseWorld == nil {
+			m = m.setBrowseFilter(int(key[0] - '1'))
+		}
 
 	case "enter", " ":
 		if list := m.browseList(); len(list) > 0 {
@@ -271,24 +338,29 @@ func (m model) viewBrowse() string {
 	}
 
 	s := "Browse ContentDB"
+	if m.browseWorld != nil {
+		s = "Browse ContentDB (installing to " + m.browseWorld.info.Name + ")"
+	}
 	if m.browseLoading && m.browsePackages != nil {
 		s += " (refreshing...)" + retrying
 	}
-	s += "\n\n"
+	s = truncate(s, m.width) + "\n\n"
 
 	if m.browseSearchShown() {
 		s += m.viewBrowseSearch() + "\n\n"
 	}
 
-	var tabs []string
-	for i, f := range browseFilters {
-		label := fmt.Sprintf(" %d %s ", i+1, f.label)
-		if i == m.browseFilter {
-			label = browseTabStyle.Render(label)
+	if m.browseWorld == nil {
+		var tabs []string
+		for i, f := range browseFilters {
+			label := fmt.Sprintf(" %d %s ", i+1, f.label)
+			if i == m.browseFilter {
+				label = browseTabStyle.Render(label)
+			}
+			tabs = append(tabs, label)
 		}
-		tabs = append(tabs, label)
+		s += strings.Join(tabs, " ") + "\n\n"
 	}
-	s += strings.Join(tabs, " ") + "\n\n"
 
 	help := m.browseHelp()
 

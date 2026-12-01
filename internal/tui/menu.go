@@ -99,7 +99,14 @@ func (m model) updateMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case 0:
 			return m.openBrowse()
 		case 1:
+			if m.modActionInProgress && m.modsWorld != nil {
+				break // a worldmods run is active; don't clobber its state
+			}
 			if !m.modActionInProgress { // a folder may be mid-replace; the run rescans when done
+				if m.modsWorld != nil {
+					m.resetModsState()
+					m.modsWorld = nil
+				}
 				m.mods, m.modsErr = content.ScanMods(m.engInfo.ModsDir)
 				// folders may have been removed since the last visit
 				m.modsCursor = min(m.modsCursor, max(modsRowCount+len(m.mods)-1, 0))

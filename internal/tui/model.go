@@ -61,6 +61,7 @@ type model struct {
 	mods       []content.Mod
 	modsErr    error
 	modsCursor int
+	modsWorld  *worldTarget // non-nil when managing a world's worldmods/
 
 	// modActionInProgress allows only one check/update at a time; navigation stays free
 	modActionInProgress bool
@@ -179,6 +180,9 @@ type model struct {
 	browseRunIdx       int // steps completed so far
 	browseInstallErr   error
 	browseMissing      []update.MissingDep // required dependencies the last run left out
+	browseWorld        *worldTarget        // non-nil when installing mods into a world
+	browseReturn       screen
+	browseConflict     string
 
 	worlds            []content.ListedWorld
 	worldsWarn        error
@@ -187,6 +191,7 @@ type model struct {
 	worldStartErr     error  // why the -w world couldn't be opened, shown on the menu
 	worldInfo         content.WorldInfo
 	worldInfoErr      error
+	worldCursor       int
 	worldScroll       int // first detail line shown
 
 	bulbOn        bool

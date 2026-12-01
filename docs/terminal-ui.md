@@ -181,8 +181,11 @@ Texture packs with no author or release in their `texture_pack.conf` can't be ma
 
 ## Worlds
 
-The worlds screen lists the worlds with their game and where they were found, the same list as [`luma worlds list`](../cli#worlds-list). Press `enter` on a world to see its game and the mods it loads, as [`luma worlds show`](../cli#worlds-show) does. Scroll the details with up/down and pgup/pgdown.
+The worlds screen lists the worlds with their game and where they were found, the same list as [`luma worlds list`](../cli#worlds-list). Press `enter` on a world to see its game, the mods it loads (as [`luma worlds show`](../cli#worlds-show) does), and two actions:
+
+* **Manage worldmods** opens the [mods screen](#mods) scoped to the world's `worldmods/` folder, to check for updates, update worldmods, inspect their dependencies, or install new mods. Dependencies are resolved against all mods the world loads (its game, `worldmods/` and enabled `mods/`).
+* **Install mods from ContentDB** opens [Browse ContentDB](#browse-contentdb) locked to mods and installing into the world's `worldmods/` folder. If a mod is already loaded by the world from its game or from `mods/`, a warning is shown before installing.
+
+Scroll the details with up/down and pgup/pgdown.
 
 Started with [`-w`](../global-flags#--world), luma opens that world's details first, and marks it with `*` in the list. If the world can't be found, the main menu shows a warning instead. `LUMA_LUANTI_WORLD` doesn't open a world in the terminal UI.
-
-Worlds are read only, nothing on these screens changes them.
