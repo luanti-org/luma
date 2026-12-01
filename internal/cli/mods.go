@@ -24,6 +24,9 @@ func modsList(c *ctx, args []string) int {
 	if code, done := c.parseFlags(fs, args); done {
 		return code
 	}
+	if !c.useWorldTarget() {
+		return exitError
+	}
 
 	mods, ok := c.scanMods()
 	if !ok {
@@ -58,6 +61,9 @@ func modsOutdated(c *ctx, args []string) int {
 	namesOnly := fs.Bool("names", false, "print only mod names, one per line")
 	if code, done := c.parseFlags(fs, args); done {
 		return code
+	}
+	if !c.useWorldTarget() {
+		return exitError
 	}
 
 	mods, ok := c.scanMods()
@@ -96,6 +102,12 @@ func modsUpdate(c *ctx, args []string) int {
 	gameID := fs.String("game", "", "count this game's mods as installed when resolving dependencies")
 	if code, done := c.parseFlagsWithArgs(fs, args); done {
 		return code
+	}
+	if c.world.Explicit && *gameID != "" {
+		return c.usageErr("%s: --game can't be used with -w", fs.Name())
+	}
+	if !c.useWorldTarget() {
+		return exitError
 	}
 
 	mods, ok := c.scanMods()
@@ -169,7 +181,7 @@ func modsUpdate(c *ctx, args []string) int {
 		printUpdates(c.stdout, plan)
 		if len(deps.Install) > 0 {
 			fmt.Fprintln(c.stdout, "\nWould install as dependencies:")
-			printDepInstalls(c.stdout, deps.Install)
+			printDepInstalls(c.stdout, deps.Install, c.disabledModNames())
 		}
 		return exitOK
 	}
@@ -219,6 +231,12 @@ func modsListDeps(c *ctx, args []string) int {
 	}
 	if fs.NArg() != 1 {
 		return c.usageErr("%s: expected one mod name", fs.Name())
+	}
+	if c.world.Explicit && *gameID != "" {
+		return c.usageErr("%s: --game can't be used with -w", fs.Name())
+	}
+	if !c.useWorldTarget() {
+		return exitError
 	}
 
 	name := fs.Arg(0)
@@ -278,6 +296,12 @@ func modsInstallDeps(c *ctx, args []string) int {
 	if fs.NArg() != 1 {
 		return c.usageErr("%s: expected one mod name", fs.Name())
 	}
+	if c.world.Explicit && *gameID != "" {
+		return c.usageErr("%s: --game can't be used with -w", fs.Name())
+	}
+	if !c.useWorldTarget() {
+		return exitError
+	}
 
 	l, ok := c.modDeps(fs.Arg(0), *gameID, *optional)
 	if !ok {
@@ -325,7 +349,7 @@ func modsInstallDeps(c *ctx, args []string) int {
 
 	case *dryRun:
 		fmt.Fprintln(c.stdout, "Would install:")
-		printDepInstalls(c.stdout, plan.Install)
+		printDepInstalls(c.stdout, plan.Install, c.disabledModNames())
 		return exitOK
 
 	default:
@@ -334,7 +358,7 @@ func modsInstallDeps(c *ctx, args []string) int {
 				return c.err("would install %s, rerun with -y", depNames(plan.Install))
 			}
 			fmt.Fprintln(c.stderr, "Will install:")
-			printDepInstalls(c.stderr, plan.Install)
+			printDepInstalls(c.stderr, plan.Install, c.disabledModNames())
 			if !c.askContinue() {
 				return c.err("aborted, nothing was changed")
 			}
@@ -448,6 +472,17 @@ func (c *ctx) printNotFound(missing []update.MissingDep) {
 
 // providedModNames returns the mod names mods provide, plus those of game gameID if set. ok is false on failure.
 func (c *ctx) providedModNames(mods []content.Mod, gameID string) (provided map[string]bool, ok bool) {
+	if c.target != nil {
+		if !c.target.info.GameInstalled && c.target.info.GameID != "" {
+			fmt.Fprintf(c.stderr, "luma: warning: game %s is not installed, its mods are treated as missing\n", c.target.info.GameID)
+		}
+		provided = make(map[string]bool, len(c.target.loaded))
+		for name := range c.target.loaded {
+			provided[name] = true
+		}
+		return provided, true
+	}
+
 	provided = content.ProvidedModNames(mods)
 	if gameID == "" {
 		return provided, true
@@ -585,7 +620,7 @@ func (c *ctx) confirmDeps(plan []update.ModUpdate, installs []update.DepInstall)
 	fmt.Fprintln(c.stderr, "Will update:")
 	printUpdates(c.stderr, plan)
 	fmt.Fprintln(c.stderr, "\nWill also install as dependencies:")
-	printDepInstalls(c.stderr, installs)
+	printDepInstalls(c.stderr, installs, c.disabledModNames())
 
 	return c.askContinue()
 }
@@ -608,15 +643,47 @@ func depNames(installs []update.DepInstall) string {
 	return strings.Join(names, ", ")
 }
 
-func printDepInstalls(w io.Writer, installs []update.DepInstall) {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tRELEASE\tFOR\tNEEDED BY")
+func printDepInstalls(w io.Writer, installs []update.DepInstall, disabled map[string]bool) {
+	hasNote := false
+	for _, d := range installs {
+		if disabled[d.Dep] {
+			hasNote = true
+			break
+		}
+	}
+
+	var buf strings.Builder
+	out := w
+	if hasNote {
+		out = &buf
+	}
+
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	if hasNote {
+		fmt.Fprintln(tw, "NAME\tRELEASE\tFOR\tNEEDED BY\tNOTE")
+	} else {
+		fmt.Fprintln(tw, "NAME\tRELEASE\tFOR\tNEEDED BY")
+	}
 
 	for _, d := range installs {
-		fmt.Fprintf(tw, "%s/%s\t%d\t%s\t%s\n", d.Package.Author, d.Package.Name, d.Package.Release, d.Dep, d.RequiredBy)
+		if hasNote {
+			note := ""
+			if disabled[d.Dep] {
+				note = "also in mods/, not enabled in this world"
+			}
+			fmt.Fprintf(tw, "%s/%s\t%d\t%s\t%s\t%s\n", d.Package.Author, d.Package.Name, d.Package.Release, d.Dep, d.RequiredBy, note)
+		} else {
+			fmt.Fprintf(tw, "%s/%s\t%d\t%s\t%s\n", d.Package.Author, d.Package.Name, d.Package.Release, d.Dep, d.RequiredBy)
+		}
 	}
 
 	tw.Flush()
+
+	if hasNote {
+		for _, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+			fmt.Fprintln(w, strings.TrimRight(line, " "))
+		}
+	}
 }
 
 func printUpdates(w io.Writer, updates []update.ModUpdate) {
@@ -660,8 +727,8 @@ func (c *ctx) scanMods() (mods []content.Mod, ok bool) {
 	}
 
 	mods, err := content.ScanMods(c.eng.ModsDir)
-	// a flatpak install that was never launched has no mods dir yet
-	if c.eng.ViaFlatpak && errors.Is(err, fs.ErrNotExist) {
+	// a flatpak install that was never launched, or a world without worldmods/, has no mods dir yet
+	if (c.eng.ViaFlatpak || c.target != nil) && errors.Is(err, fs.ErrNotExist) {
 		return nil, true
 	}
 	if err != nil {
