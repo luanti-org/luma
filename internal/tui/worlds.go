@@ -2,7 +2,9 @@ package tui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -10,8 +12,116 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/luanti-org/luma/internal/content"
+	"github.com/luanti-org/luma/internal/engine"
 	"github.com/luanti-org/luma/internal/util"
 )
+
+// Action rows shown on the world detail screen, in cursor order.
+const (
+	worldActMods = iota
+	worldActInstall
+	worldActCount
+)
+
+// worldTarget holds the inspected world for world-scoped mods and browse screens.
+type worldTarget struct {
+	info         content.WorldInfo
+	loaded       map[string]content.ModSource
+	disabledMods map[string]bool
+}
+
+func inspectWorldTarget(w content.World, engInfo engine.Info) (*worldTarget, error) {
+	info, err := content.InspectWorld(w, engInfo.GamesDir, engInfo.ModsDir)
+	if err != nil {
+		return nil, err
+	}
+
+	loaded := make(map[string]content.ModSource, len(info.Loaded.Mods))
+	for _, lm := range info.Loaded.Mods {
+		loaded[lm.Name] = lm.Source
+	}
+
+	disabledMods := make(map[string]bool)
+	if !info.HasEmbeddedGame && engInfo.ModsDir != "" {
+		globalMods, err := scanModsDir(engInfo.ModsDir, true)
+		if err != nil {
+			return nil, err
+		}
+		for name := range content.ProvidedModNames(globalMods) {
+			if _, ok := loaded[name]; !ok {
+				disabledMods[name] = true
+			}
+		}
+	}
+
+	return &worldTarget{
+		info:         info,
+		loaded:       loaded,
+		disabledMods: disabledMods,
+	}, nil
+}
+
+func (t *worldTarget) installedNames() map[string]bool {
+	names := make(map[string]bool, len(t.loaded))
+	for name := range t.loaded {
+		names[name] = true
+	}
+	return names
+}
+
+func (t *worldTarget) engInfo(base engine.Info) engine.Info {
+	base.ModsDir = t.info.WorldModsDir()
+	return base
+}
+
+func (t *worldTarget) conflictWarning(name string) string {
+	switch t.loaded[name] {
+	case content.SourceGame:
+		return fmt.Sprintf("world already loads mod %q from its game; installing here will override it", name)
+	case content.SourceMods:
+		return fmt.Sprintf("world already loads mod %q from mods/, which overrides worldmods", name)
+	case content.SourceWorldMods:
+		return fmt.Sprintf("mod %q is already installed in worldmods", name)
+	default:
+		return ""
+	}
+}
+
+func (m model) modsDir() string {
+	if m.modsWorld != nil {
+		return m.modsWorld.info.WorldModsDir()
+	}
+	return m.engInfo.ModsDir
+}
+
+func (m model) modsDisabled() map[string]bool {
+	if m.modsWorld != nil {
+		return m.modsWorld.disabledMods
+	}
+	return nil
+}
+
+func (m model) browseEngInfo() engine.Info {
+	if m.browseWorld != nil {
+		return m.browseWorld.engInfo(m.engInfo)
+	}
+	return m.engInfo
+}
+
+func (m model) browseDisabled() map[string]bool {
+	if m.browseWorld != nil {
+		return m.browseWorld.disabledMods
+	}
+	return nil
+}
+
+func scanModsDir(dir string, allowMissing bool) ([]content.Mod, error) {
+	mods, err := content.ScanMods(dir)
+	if allowMissing && errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return mods, err
+}
 
 // scanWorlds refreshes the worlds list, keeping the cursor in range.
 func (m *model) scanWorlds() {
@@ -27,8 +137,15 @@ func (m *model) scanWorlds() {
 // openWorldDetail shows what w loads.
 func (m model) openWorldDetail(w content.World) model {
 	m.worldInfo, m.worldInfoErr = content.InspectWorld(w, m.engInfo.GamesDir, m.engInfo.ModsDir)
+	m.worldCursor = 0
 	m.worldScroll = 0
 	m.screen = screenWorldDetail
+	return m
+}
+
+func (m model) refreshWorldDetail() model {
+	m.worldInfo, m.worldInfoErr = content.InspectWorld(m.worldInfo.World, m.engInfo.GamesDir, m.engInfo.ModsDir)
+	m.worldScroll = min(m.worldScroll, m.worldMaxScroll())
 	return m
 }
 
@@ -143,27 +260,66 @@ func (m model) updateWorldDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.screen = screenWorlds
 
 	case "up", "k":
-		m.worldScroll = max(m.worldScroll-1, 0)
+		if m.worldScroll > 0 {
+			m.worldScroll--
+		} else if m.worldInfoErr == nil && m.worldCursor > 0 {
+			m.worldCursor--
+		}
 
 	case "down", "j":
-		m.worldScroll = min(m.worldScroll+1, m.worldMaxScroll())
+		if m.worldInfoErr == nil && m.worldScroll == 0 && m.worldCursor < worldActCount-1 {
+			m.worldCursor++
+		} else {
+			m.worldScroll = min(m.worldScroll+1, m.worldMaxScroll())
+		}
 
 	case "pgup":
 		m.worldScroll = max(m.worldScroll-m.worldRows(), 0)
 
 	case "pgdown":
 		m.worldScroll = min(m.worldScroll+m.worldRows(), m.worldMaxScroll())
+
+	case "enter", " ":
+		if m.worldInfoErr != nil {
+			break
+		}
+		switch m.worldCursor {
+		case worldActMods:
+			return m.openWorldMods(m.worldInfo.World)
+		case worldActInstall:
+			if !m.browseInstalling && !m.browseResolving {
+				return m.openBrowseForWorld(m.worldInfo.World, screenWorldDetail)
+			}
+		}
 	}
 
 	return m, nil
 }
 
+func worldActionLabel(action int) string {
+	switch action {
+	case worldActMods:
+		return "Manage worldmods"
+	case worldActInstall:
+		return "Install mods from ContentDB"
+	default:
+		return ""
+	}
+}
+
 func (m model) worldHelp() string {
+	if m.worldInfoErr == nil {
+		return helpLine(m.width, "up/down/pgup/pgdown", "to move/scroll", "enter", "to select", "esc/backspace", "to go back", "q", "to quit")
+	}
 	return helpLine(m.width, "up/down/pgup/pgdown", "to scroll", "esc/backspace", "to go back", "q", "to quit")
 }
 
 func (m model) worldRows() int {
-	return m.listRows(3 + strings.Count(m.worldHelp(), "\n"))
+	chrome := 5 + strings.Count(m.worldHelp(), "\n")
+	if m.worldInfoErr == nil {
+		chrome += worldActCount + 1
+	}
+	return m.listRows(chrome)
 }
 
 func (m model) worldMaxScroll() int {
@@ -178,8 +334,6 @@ func (m model) worldLines() []styledLine {
 		lines = append(lines, styledLine{text: fmt.Sprintf(format, a...), style: style})
 	}
 
-	add(nil, "%s", info.Name)
-	add(nil, "")
 	add(nil, "folder:   %s", info.Folder)
 	add(nil, "path:     %s", info.Path)
 
@@ -268,12 +422,24 @@ func (m model) worldLines() []styledLine {
 }
 
 func (m model) viewWorldDetail() string {
+	s := truncate(m.worldInfo.Name, m.width) + "\n\n"
+	if m.worldInfoErr == nil {
+		for row := 0; row < worldActCount; row++ {
+			cursor := " "
+			if m.worldCursor == row {
+				cursor = ">"
+			}
+			line := truncate(fmt.Sprintf("%s %s", cursor, worldActionLabel(row)), m.width)
+			s += selectRow(line, m.worldCursor == row) + "\n"
+		}
+		s += "\n"
+	}
+
 	lines := m.worldLines()
 	rows := m.worldRows()
 	start := min(m.worldScroll, max(len(lines)-rows, 0))
 	end := min(start+rows, len(lines))
 
-	s := ""
 	for _, l := range lines[start:end] {
 		s += l.render(m.width) + "\n"
 	}

@@ -215,6 +215,11 @@ func (m model) viewBrowseDetailTop() string {
 		status = browseInstalledStyle.Render(status)
 	}
 	s += "status:      " + status + "\n"
+	if m.browseWorld != nil && m.browseInstalled.Tag(p) == "" {
+		if warn := m.browseWorld.conflictWarning(p.Name); warn != "" {
+			s += util.WarnStyle.Render(strings.TrimSuffix(wrapLabeled("warning:     ", []string{warn}, m.width), "\n")) + "\n"
+		}
+	}
 	s += m.browseInstallLines()
 
 	d := m.browseDetails

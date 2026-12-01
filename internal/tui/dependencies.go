@@ -56,9 +56,14 @@ func (m model) listModDepsCmd(mod content.Mod) tea.Cmd {
 	engInfo := m.engInfo
 	index := m.packageIndex
 	game := m.modsGame
+	var world *content.World
+	if m.modsWorld != nil {
+		w := m.modsWorld.info.World
+		world = &w
+	}
 
 	return func() tea.Msg {
-		installed, err := installedModNames(engInfo, game)
+		installed, err := installedModNames(engInfo, game, world)
 		if err != nil {
 			return modDepsListedMsg{path: mod.Path, err: err}
 		}
@@ -122,6 +127,11 @@ func (m model) planModDepsCmd(picks []update.ModDep) tea.Cmd {
 	engInfo := m.engInfo
 	index := m.packageIndex
 	game := m.modsGame
+	var world *content.World
+	if m.modsWorld != nil {
+		w := m.modsWorld.info.World
+		world = &w
+	}
 	// as RequiredBy names it, see update.ModDep
 	root := m.depsMod.Author + "/" + m.depsMod.Name
 	if m.depsLocal {
@@ -129,7 +139,7 @@ func (m model) planModDepsCmd(picks []update.ModDep) tea.Cmd {
 	}
 
 	return func() tea.Msg {
-		installed, err := installedModNames(engInfo, game)
+		installed, err := installedModNames(engInfo, game, world)
 		if err != nil {
 			return modDepsPlannedMsg{root: root, err: err}
 		}
@@ -404,6 +414,9 @@ func (m model) viewModDeps() string {
 		pkg := ""
 		if d.Available && !d.Installed {
 			pkg = fmt.Sprintf("%s/%s %d", d.Package.Author, d.Package.Name, d.Package.Release)
+			if m.modsDisabled()[d.Dep] {
+				pkg += " [in mods/, disabled]"
+			}
 		}
 
 		status := depStatus(d)
@@ -462,7 +475,11 @@ func (m model) viewModDeps() string {
 
 	s += "\n"
 	if gameOnly {
-		s += "(from game: set the base game on the mods screen)\n"
+		if m.modsWorld != nil {
+			s += "(from game: provided by a game, not installed in this world)\n"
+		} else {
+			s += "(from game: set the base game on the mods screen)\n"
+		}
 	}
 	if ambiguous {
 		s += "(ambiguous: several packages provide it, install one manually)\n"

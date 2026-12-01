@@ -21,6 +21,42 @@ const (
 	modsRowCount // one past the last row, i.e. the row count
 )
 
+func (m *model) resetModsState() {
+	m.modsCursor = 0
+	m.modsLastChecked = time.Time{}
+	m.modsUpdateErr = nil
+	m.modUpdates = nil
+	m.modUpdateQueue = nil
+	m.modUpdateIdx = 0
+	m.modUpdateResults = nil
+	m.depsRunPath = ""
+}
+
+// openWorldMods opens the mods screen scoped to w's worldmods/ folder.
+func (m model) openWorldMods(w content.World) (tea.Model, tea.Cmd) {
+	if m.modActionInProgress && (m.modsWorld == nil || m.modsWorld.info.Path != w.Path) {
+		return m, nil
+	}
+	if m.modsWorld == nil || m.modsWorld.info.Path != w.Path {
+		m.resetModsState()
+	}
+	if !m.modActionInProgress {
+		target, err := inspectWorldTarget(w, m.engInfo)
+		if err != nil {
+			m.modsWorld = nil
+			m.mods = nil
+			m.modsErr = err
+			m.screen = screenMods
+			return m, nil
+		}
+		m.modsWorld = target
+		m.mods, m.modsErr = scanModsDir(target.info.WorldModsDir(), true)
+		m.modsCursor = min(m.modsCursor, max(modsRowCount+len(m.mods)-1, 0))
+	}
+	m.screen = screenMods
+	return m, nil
+}
+
 // modUpdatesCheckedMsg is delivered when checkModUpdatesCmd's ContentDB request finishes
 type modUpdatesCheckedMsg struct {
 	updates []update.ModUpdate
@@ -63,7 +99,7 @@ type modUpdateStepMsg struct {
 // Chaining these is what lets the UI show per-mod progress as each step completes
 func (m model) updateModStepCmd(index int) tea.Cmd {
 	client := m.cdb
-	modsDir := m.engInfo.ModsDir
+	modsDir := m.modsDir()
 	step := m.modUpdateQueue[index]
 
 	return func() tea.Msg {
@@ -101,7 +137,12 @@ func (m model) handleModUpdateStep(msg modUpdateStepMsg) (tea.Model, tea.Cmd) {
 	}
 	m.modUpdates = remaining
 
-	m.mods, m.modsErr = content.ScanMods(m.engInfo.ModsDir)
+	m.mods, m.modsErr = scanModsDir(m.modsDir(), m.modsWorld != nil)
+	if m.modsWorld != nil {
+		if target, err := inspectWorldTarget(m.modsWorld.info.World, m.engInfo); err == nil {
+			m.modsWorld = target
+		}
+	}
 	m.modsCursor = min(m.modsCursor, max(modsRowCount+len(m.mods)-1, 0))
 	for _, mod := range m.mods {
 		if mod.Path == m.selectedMod.Path {
@@ -171,8 +212,11 @@ func (m model) beginModRun(updates []update.ModUpdate, deps []update.DepInstall)
 
 func (m model) updateMods(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	maxCursor := 0
-	if len(m.mods) > 0 {
-		maxCursor = modsRowCount + len(m.mods) - 1
+	if m.modsErr == nil {
+		maxCursor = modsRowCount - 1
+		if len(m.mods) > 0 {
+			maxCursor = modsRowCount + len(m.mods) - 1
+		}
 	}
 
 	switch msg.String() {
@@ -180,7 +224,12 @@ func (m model) updateMods(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case "esc", "backspace":
-		m.screen = screenMenu
+		if m.modsWorld != nil {
+			m = m.refreshWorldDetail()
+			m.screen = screenWorldDetail
+		} else {
+			m.screen = screenMenu
+		}
 
 	case "u":
 		if m.modsCursor < modsRowCount || len(m.mods) == 0 {
@@ -224,6 +273,12 @@ func (m model) updateMods(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m.startModUpdates(queue)
 
 			case modsCmdGame:
+				if m.modsWorld != nil {
+					if !m.browseInstalling && !m.browseResolving {
+						return m.openBrowseForWorld(m.modsWorld.info.World, screenMods)
+					}
+					break
+				}
 				if m.busy() {
 					break
 				}
@@ -262,6 +317,9 @@ func (m model) modsCommandLabel(row int) string {
 	case modsCmdUpdateAll:
 		return m.updateAllLabel()
 	case modsCmdGame:
+		if m.modsWorld != nil {
+			return "Install mods from ContentDB"
+		}
 		return "Base game for dependencies: " + gameLabel(m.modsGame)
 	default:
 		return ""
@@ -318,6 +376,9 @@ func checkUpdatesLabel(checking bool, err error, lastChecked time.Time) string {
 
 func (m model) viewMods() string {
 	s := fmt.Sprintf("mods in %s\n\n", m.engInfo.ModsDir)
+	if m.modsWorld != nil {
+		s = fmt.Sprintf("worldmods of %s (%s)\n\n", m.modsWorld.info.Name, m.modsDir())
+	}
 
 	if m.modsErr != nil {
 		s += util.ErrorStyle.Render(fmt.Sprintf("error: %v", m.modsErr)) + "\n"

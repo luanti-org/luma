@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/luanti-org/luma/internal/content"
 	"github.com/luanti-org/luma/internal/contentdb"
 	"github.com/luanti-org/luma/internal/update"
 	"github.com/luanti-org/luma/internal/util"
@@ -69,9 +70,13 @@ func (m model) startBrowseInstall(p contentdb.Package) (tea.Model, tea.Cmd) {
 	m.browseOptional = nil
 	m.browseResolveErr = nil
 	m.browseMissing = nil
+	m.browseConflict = ""
+	if m.browseWorld != nil {
+		m.browseConflict = m.browseWorld.conflictWarning(p.Name)
+	}
 
 	// fail before downloading dependencies, the install itself would refuse too
-	dest, err := update.PackageDir(m.engInfo, p)
+	dest, err := update.PackageDir(m.browseEngInfo(), p)
 	if err == nil {
 		if _, statErr := os.Stat(dest); statErr == nil {
 			err = fmt.Errorf("folder %s already exists", dest)
@@ -94,13 +99,18 @@ func (m model) startBrowseInstall(p contentdb.Package) (tea.Model, tea.Cmd) {
 // counting the base game's mods as installed.
 func (m model) resolveBrowseInstallCmd(p contentdb.Package) tea.Cmd {
 	client := m.cdb
-	engInfo := m.engInfo
+	engInfo := m.browseEngInfo()
 	index := m.packageIndex
 	game := m.modsGame
+	var world *content.World
+	if m.browseWorld != nil {
+		w := m.browseWorld.info.World
+		world = &w
+	}
 	id := packageID(p)
 
 	return func() tea.Msg {
-		installed, err := installedModNames(engInfo, game)
+		installed, err := installedModNames(engInfo, game, world)
 		if err != nil {
 			return browseResolvedMsg{id: id, err: err}
 		}
@@ -162,7 +172,7 @@ func (m model) handleBrowseResolved(msg browseResolvedMsg) (tea.Model, tea.Cmd) 
 	m.browsePlan = msg.plan
 	m.browseOptional = msg.optional
 
-	if msg.err == nil && !msg.hasDeps {
+	if msg.err == nil && !msg.hasDeps && m.browseConflict == "" {
 		m.screen = screenBrowseDetail
 		return m.beginBrowseRun([]browseRunStep{{pkg: m.browseInstallPkg}})
 	}
@@ -175,6 +185,13 @@ func (m model) handleBrowseResolved(msg browseResolvedMsg) (tea.Model, tea.Cmd) 
 	return m, nil
 }
 
+func (m model) browseDialogMinRow() int {
+	if m.browseWorld != nil {
+		return browseDialogContinue
+	}
+	return browseDialogGame
+}
+
 func (m model) updateBrowseInstall(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
@@ -184,7 +201,7 @@ func (m model) updateBrowseInstall(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.screen = screenBrowseDetail
 
 	case "up", "k":
-		m.browseDialogCursor = max(m.browseDialogCursor-1, browseDialogGame)
+		m.browseDialogCursor = max(m.browseDialogCursor-1, m.browseDialogMinRow())
 
 	case "down", "j":
 		m.browseDialogCursor = min(m.browseDialogCursor+1, browseDialogCancel)
@@ -240,7 +257,7 @@ func (m model) beginBrowseRun(steps []browseRunStep) (tea.Model, tea.Cmd) {
 // browseInstallStepCmd installs the next step, rolling back the whole run if it fails.
 func (m model) browseInstallStepCmd() tea.Cmd {
 	client := m.cdb
-	engInfo := m.engInfo
+	engInfo := m.browseEngInfo()
 	run := m.browseRun
 	step := m.browseRunQueue[m.browseRunIdx]
 
@@ -272,7 +289,12 @@ func (m model) handleBrowseInstallStep(msg browseInstallStepMsg) (tea.Model, tea
 	m.browseInstalling = false
 	m.browseInstallErr = msg.err
 	m.browseRun = nil
-	m.browseInstalled = update.ScanInstalledReleases(m.engInfo)
+	m.browseInstalled = update.ScanInstalledReleases(m.browseEngInfo())
+	if m.browseWorld != nil && msg.err == nil {
+		if target, err := inspectWorldTarget(m.browseWorld.info.World, m.engInfo); err == nil {
+			m.browseWorld = target
+		}
+	}
 	return m, nil
 }
 
@@ -358,7 +380,11 @@ func (m model) browseDialogLabel(row int) string {
 
 func (m model) viewBrowseInstall() string {
 	p := m.browseInstallPkg
-	s := truncate(fmt.Sprintf("install %s (%s %d)", p.Title, packageID(p), p.Release), m.width) + "\n\n"
+	header := fmt.Sprintf("install %s (%s %d)", p.Title, packageID(p), p.Release)
+	if m.browseWorld != nil {
+		header += " to " + m.browseWorld.info.Name
+	}
+	s := truncate(header, m.width) + "\n\n"
 
 	cursor := func(row int) string {
 		if m.browseDialogCursor == row {
@@ -367,11 +393,20 @@ func (m model) viewBrowseInstall() string {
 		return " "
 	}
 
-	s += selectRow(truncate(cursor(browseDialogGame)+" "+m.browseDialogLabel(browseDialogGame), m.width), m.browseDialogCursor == browseDialogGame) + "\n"
-	s += "\n"
+	if m.browseWorld == nil {
+		s += selectRow(truncate(cursor(browseDialogGame)+" "+m.browseDialogLabel(browseDialogGame), m.width), m.browseDialogCursor == browseDialogGame) + "\n"
+		s += "\n"
+	}
 
 	var body []styledLine
 	add := func(text string, style *lipgloss.Style) { body = append(body, styledLine{text, style}) }
+
+	if m.browseConflict != "" {
+		for _, line := range wrapText("warning: "+m.browseConflict, m.width) {
+			add(line, &util.WarnStyle)
+		}
+		add("", nil)
+	}
 
 	switch {
 	case m.browseResolving:
@@ -387,6 +422,9 @@ func (m model) viewBrowseInstall() string {
 		add(fmt.Sprintf("  %s %d", packageID(p), p.Release), nil)
 		for _, d := range m.browsePlan.Install {
 			add(fmt.Sprintf("  %s %d (%s, needed by %s)", packageID(d.Package), d.Package.Release, d.Dep, d.RequiredBy), nil)
+			if m.browseDisabled()[d.Dep] {
+				add("    also in mods/, not enabled in this world", &util.WarnStyle)
+			}
 		}
 
 		if len(m.browsePlan.NotFound) > 0 {
@@ -416,7 +454,11 @@ func (m model) viewBrowseInstall() string {
 	}
 
 	help := helpLine(m.width, "up/down", "to move", "enter", "to select", "esc/backspace", "to cancel", "q", "to quit")
-	space := m.listRows(9 + strings.Count(help, "\n"))
+	chrome := 9 + strings.Count(help, "\n")
+	if m.browseWorld != nil {
+		chrome -= 2
+	}
+	space := m.listRows(chrome)
 	if len(body) > space {
 		hidden := len(body) - space + 1
 		body = append(body[:space-1:space-1], styledLine{text: fmt.Sprintf("  (%d more lines)", hidden)})

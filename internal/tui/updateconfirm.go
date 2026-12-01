@@ -39,9 +39,14 @@ func (m model) resolveModDepsCmd(queue []update.ModUpdate) tea.Cmd {
 	engInfo := m.engInfo
 	index := m.packageIndex
 	game := m.modsGame
+	var world *content.World
+	if m.modsWorld != nil {
+		w := m.modsWorld.info.World
+		world = &w
+	}
 
 	return func() tea.Msg {
-		installed, err := installedModNames(engInfo, game)
+		installed, err := installedModNames(engInfo, game, world)
 		if err != nil {
 			return modDepsResolvedMsg{err: err}
 		}
@@ -58,8 +63,16 @@ func (m model) resolveModDepsCmd(queue []update.ModUpdate) tea.Cmd {
 	}
 }
 
-// installedModNames returns the mod names in the mods folder, plus those of game if set.
-func installedModNames(engInfo engine.Info, game content.Game) (map[string]bool, error) {
+// installedModNames returns the mod names in the mods folder (or loaded by world), plus those of game if set.
+func installedModNames(engInfo engine.Info, game content.Game, world *content.World) (map[string]bool, error) {
+	if world != nil {
+		target, err := inspectWorldTarget(*world, engInfo)
+		if err != nil {
+			return nil, err
+		}
+		return target.installedNames(), nil
+	}
+
 	mods, err := content.ScanMods(engInfo.ModsDir)
 	if err != nil {
 		return nil, err
@@ -215,6 +228,9 @@ func (m model) viewUpdateConfirm() string {
 		for _, d := range m.pendingDeps.Install {
 			add(fmt.Sprintf("  %s/%s %d (%s, needed by %s)",
 				d.Package.Author, d.Package.Name, d.Package.Release, d.Dep, d.RequiredBy), nil)
+			if m.modsDisabled()[d.Dep] {
+				add("    also in mods/, not enabled in this world", &util.WarnStyle)
+			}
 		}
 		add("", nil)
 	}
