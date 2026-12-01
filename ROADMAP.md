@@ -29,7 +29,7 @@ The tool covers the ContentDB and world/server management side of Luanti dev too
 - **World management**
   - [DONE] List worlds and see which mods each one enables
   - Enable or disable a mod per world
-  - Tell global mods (`mods/`) apart from per-world mods (`worldmods/`)
+  - [DONE] Tell global mods (`mods/`) apart from per-world mods (`worldmods/`), and install them into a world
 
 - **Mod settings editor**
   - Read a mod's `settingtypes.txt`
