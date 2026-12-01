@@ -63,13 +63,16 @@ The version must be one ContentDB knows. If its major.minor differs from the det
 
 ## --world
 
-Picks a world for the commands that use one, such as [`worlds show`](../cli#worlds-show). Commands that don't use a world ignore it.
+Picks a world for the commands that use one: [`worlds show`](../cli#worlds-show), [`install`](../cli#install), and [`mods`](../cli#mods). Passing `-w` to `games` or `texturepacks` is a usage error; other commands ignore it.
 
     luma -w survival worlds show
     luma -w /srv/luanti/worlds/survival worlds show
+    luma -w survival install animalia
+    luma -w survival mods update
 
 * a value with a path separator, or that is an existing folder, is a path. A path may also point at the world's `world.mt`
 * anything else is a world name, looked up as `world_name` in `world.mt` first, then as a folder name, among the worlds Luanti finds (see [worlds](../cli#worlds)). A name that matches more than one world is an error, use a path instead
+* with `install` and `mods`, `-w` targets the world's `worldmods/` folder and resolves dependencies against what that world loads
 * in the terminal UI, the world's details open first
 
 ## LUMA_LUANTI_WORLD
@@ -78,4 +81,4 @@ Sets the world to use when `-w` isn't given:
 
     export LUMA_LUANTI_WORLD=survival
 
-It applies only where a command reads a world without `-w`: [`worlds show`](../cli#worlds-show) with no world named. It doesn't mark a world in `worlds list` or open one in the terminal UI, and it is never used to pick where content is installed.
+It applies only where a command reads a world without `-w`: [`worlds show`](../cli#worlds-show) with no world named. It doesn't mark a world in `worlds list` or open one in the terminal UI, and `install` and `mods` ignore it so an exported variable never changes where content is installed or updated.

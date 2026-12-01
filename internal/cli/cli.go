@@ -36,6 +36,7 @@ type ctx struct {
 	detect DetectFunc // nil once eng is set
 	cdb    *contentdb.Client
 	world  WorldFlag
+	target *worldTarget
 	stdout io.Writer
 	stderr io.Writer
 
@@ -44,6 +45,7 @@ type ctx struct {
 
 	cmdName string // e.g. "mods update" or "install"
 	cmd     verb
+	noWorld bool
 }
 
 type handler func(c *ctx, args []string) int
@@ -56,6 +58,7 @@ type verb struct {
 
 type noun struct {
 	summary string
+	noWorld bool
 	verbs   map[string]verb
 }
 
@@ -64,6 +67,7 @@ type noun struct {
 var commands = map[string]noun{
 	"games": {
 		summary: "manage installed games",
+		noWorld: true,
 		verbs: map[string]verb{
 			"list":     {"[--names]", "list installed games", gamesList},
 			"outdated": {"[--names]", "list games with a newer release on ContentDB", gamesOutdated},
@@ -82,6 +86,7 @@ var commands = map[string]noun{
 	},
 	"texturepacks": {
 		summary: "manage installed texture packs",
+		noWorld: true,
 		verbs: map[string]verb{
 			"list":     {"[--names]", "list installed texture packs", texturepacksList},
 			"outdated": {"[--names]", "list texture packs with a newer release on ContentDB", texturepacksOutdated},
@@ -99,7 +104,7 @@ var commands = map[string]noun{
 
 // topLevel holds the commands with no noun, for getting content of any type. Their names must not be nouns.
 var topLevel = map[string]verb{
-	"install": {"[-n] [-y] [--no-deps] [--game id] [-l path]... [--name name] [name|author/name...]",
+	"install": {"[-n] [-y] [-f] [--no-deps] [--game id] [-l path]... [--name name] [name|author/name...]",
 		"install packages from ContentDB or local zips and folders, with the dependencies of mods", install},
 	"search": {"[-t mod|game|txp] [--names] [-r] [word...]",
 		"search ContentDB for packages compatible with the engine, or list them all if no words are given", search},
@@ -179,6 +184,7 @@ func (c *ctx) run(args []string) int {
 
 	c.cmdName = nounName + " " + args[1]
 	c.cmd = v
+	c.noWorld = n.noWorld
 
 	return v.run(c, args[2:])
 }
@@ -274,6 +280,10 @@ func (c *ctx) parseOnly(fs *pflag.FlagSet, args []string) (code int, done bool) 
 			return exitOK, true
 		}
 		return c.usageErr("%s: %v", fs.Name(), err), true
+	}
+
+	if c.noWorld && c.world.Explicit {
+		return c.usageErr("%s: -w can't be used here", fs.Name()), true
 	}
 
 	return exitOK, false

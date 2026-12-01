@@ -19,6 +19,7 @@ func install(c *ctx, args []string) int {
 	fs := c.newFlagSet()
 	dryRun := fs.BoolP("dry-run", "n", false, "show what would be installed without changing anything")
 	yes := fs.BoolP("yes", "y", false, "install dependencies without asking")
+	force := fs.BoolP("force", "f", false, "with -w, install even if the world already loads a mod of the same name")
 	noDeps := fs.Bool("no-deps", false, "don't install the dependencies of mods")
 	gameID := fs.String("game", "", "count this game's mods as installed when resolving dependencies")
 	paths := fs.StringArrayP("local", "l", nil, "install the zip or folder at this path, can be repeated")
@@ -31,6 +32,16 @@ func install(c *ctx, args []string) int {
 	}
 	if *folder != "" && len(*paths) != 1 {
 		return c.usageErr("%s: --name needs exactly one --local", fs.Name())
+	}
+	if c.world.Explicit && *gameID != "" {
+		return c.usageErr("%s: --game can't be used with -w", fs.Name())
+	}
+	if *force && !c.world.Explicit {
+		return c.usageErr("%s: --force can only be used with -w", fs.Name())
+	}
+
+	if !c.useWorldTarget() {
+		return exitError
 	}
 
 	installed, ok := c.scanInstalled()
@@ -45,7 +56,7 @@ func install(c *ctx, args []string) int {
 
 	// every package is checked before anything is installed, so a run installs all or nothing
 	dests := make(map[string]string)
-	locals, ok := c.openLocals(installed, dests, dedupe(*paths), *folder)
+	locals, ok := c.openLocals(installed, dests, dedupe(*paths), *folder, *force)
 	defer func() {
 		for _, l := range locals {
 			l.Close()
@@ -57,7 +68,7 @@ func install(c *ctx, args []string) int {
 		return c.err("%v", err)
 	}
 
-	pkgs, pkgsOK := c.planInstall(index, installed, dests, dedupe(fs.Args()))
+	pkgs, pkgsOK := c.planInstall(index, installed, dests, dedupe(fs.Args()), *force)
 	if !ok || !pkgsOK {
 		return exitError
 	}
@@ -91,7 +102,7 @@ func install(c *ctx, args []string) int {
 		printPackages(c.stdout, pkgs, locals)
 		if len(deps.Install) > 0 {
 			fmt.Fprintln(c.stdout, "\nWould install as dependencies:")
-			printDepInstalls(c.stdout, deps.Install)
+			printDepInstalls(c.stdout, deps.Install, c.disabledModNames())
 		}
 		return exitOK
 	}
@@ -103,7 +114,7 @@ func install(c *ctx, args []string) int {
 		fmt.Fprintln(c.stderr, "Will install:")
 		printPackages(c.stderr, pkgs, locals)
 		fmt.Fprintln(c.stderr, "\nWill also install as dependencies:")
-		printDepInstalls(c.stderr, deps.Install)
+		printDepInstalls(c.stderr, deps.Install, c.disabledModNames())
 		if !c.askContinue() {
 			return c.err("aborted, nothing was changed")
 		}
@@ -172,7 +183,7 @@ type localInstall struct {
 
 // openLocals opens each path and checks it can be installed, reporting every problem.
 // dests maps the folders already planned to what installs there. ok is false if any path failed.
-func (c *ctx) openLocals(installed installedContent, dests map[string]string, paths []string, folder string) (locals []localInstall, ok bool) {
+func (c *ctx) openLocals(installed installedContent, dests map[string]string, paths []string, folder string, force bool) (locals []localInstall, ok bool) {
 	ok = true
 
 	for _, arg := range paths {
@@ -183,6 +194,12 @@ func (c *ctx) openLocals(installed installedContent, dests map[string]string, pa
 			continue
 		}
 		locals = append(locals, localInstall{LocalPackage: p, arg: arg})
+
+		if c.target != nil && p.Type != "mod" {
+			c.err("%s: only mods can be installed into a world", arg)
+			ok = false
+			continue
+		}
 
 		dest, err := update.PackageDir(c.eng, p.Package())
 		if err != nil {
@@ -198,6 +215,11 @@ func (c *ctx) openLocals(installed installedContent, dests map[string]string, pa
 			continue
 		case pathExists(dest):
 			c.err("%s: folder %s already exists", arg, dest)
+			ok = false
+			continue
+		}
+
+		if c.target != nil && !c.checkWorldConflict(arg, localModNames(p.Mod), force) {
 			ok = false
 			continue
 		}
@@ -245,6 +267,10 @@ func (c *ctx) scanInstalled() (in installedContent, ok bool) {
 		in.names["mod"][m.Name] = true
 	}
 
+	if c.target != nil {
+		return in, true
+	}
+
 	games, err := content.ScanGames(c.eng.GamesDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		c.err("scanning games: %v", err)
@@ -270,7 +296,7 @@ func (c *ctx) scanInstalled() (in installedContent, ok bool) {
 // ok is false if any arg failed.
 // dests maps the folders already planned to what installs there.
 func (c *ctx) planInstall(index map[string]contentdb.Package, installed installedContent, dests map[string]string,
-	args []string) (pkgs []contentdb.Package, ok bool) {
+	args []string, force bool) (pkgs []contentdb.Package, ok bool) {
 	ok = true
 	seen := make(map[string]bool)
 
@@ -293,6 +319,12 @@ func (c *ctx) planInstall(index map[string]contentdb.Package, installed installe
 		}
 		seen[strings.ToLower(id)] = true
 
+		if c.target != nil && p.Type != "mod" {
+			c.err("%s: only mods can be installed into a world", id)
+			ok = false
+			continue
+		}
+
 		dest, err := update.PackageDir(c.eng, p)
 		if err != nil {
 			c.err("%s: %v", id, err)
@@ -301,7 +333,16 @@ func (c *ctx) planInstall(index map[string]contentdb.Package, installed installe
 		}
 
 		if installed.names[p.Type][p.Name] || pathExists(dest) {
-			c.err("%q is already installed, use 'luma %s update'", arg, typeNoun(p.Type))
+			if c.target != nil {
+				c.err("%q is already installed, use 'luma -w %s mods update'", arg, c.world.Value)
+			} else {
+				c.err("%q is already installed, use 'luma %s update'", arg, typeNoun(p.Type))
+			}
+			ok = false
+			continue
+		}
+
+		if c.target != nil && !c.checkWorldConflict(id, []string{p.Name}, force) {
 			ok = false
 			continue
 		}
@@ -317,6 +358,47 @@ func (c *ctx) planInstall(index map[string]contentdb.Package, installed installe
 	}
 
 	return pkgs, ok
+}
+
+func localModNames(m content.Mod) []string {
+	if !m.IsModpack || len(m.ModpackMods) == 0 {
+		return []string{m.Name}
+	}
+	names := make([]string, len(m.ModpackMods))
+	for i, member := range m.ModpackMods {
+		names[i] = member.Name
+	}
+	return names
+}
+
+// checkWorldConflict checks whether any mod name is already loaded by the target world.
+// Returns true if installation may proceed.
+func (c *ctx) checkWorldConflict(label string, names []string, force bool) bool {
+	ok := true
+	for _, name := range names {
+		src, loaded := c.target.loaded[name]
+		if !loaded {
+			continue
+		}
+		switch src {
+		case content.SourceWorldMods:
+			c.err("%s: mod %q is already installed in worldmods", label, name)
+			ok = false
+		case content.SourceGame:
+			if !force {
+				c.err("%s: world already loads mod %q from its game, use --force to override", label, name)
+				ok = false
+			}
+		case content.SourceMods:
+			if !force {
+				c.err("%s: world already loads mod %q from mods/, use --force to install anyway", label, name)
+				ok = false
+			} else {
+				fmt.Fprintf(c.stderr, "luma: warning: %s: mod %q is enabled from mods/, which overrides worldmods\n", label, name)
+			}
+		}
+	}
+	return ok
 }
 
 // findPackage returns the one package arg names, reporting why if there isn't one.

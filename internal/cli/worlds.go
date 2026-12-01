@@ -2,8 +2,10 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -114,6 +116,72 @@ func worldsShow(c *ctx, args []string) int {
 	printWorld(c.stdout, info)
 
 	return exitOK
+}
+
+// worldTarget holds the resolved -w world for install and mods commands.
+type worldTarget struct {
+	info         content.WorldInfo
+	loaded       map[string]content.ModSource // mod name -> winning source
+	disabledMods map[string]bool              // mod names in global mods/ not loaded by the world
+}
+
+// useWorldTarget resolves an explicit -w world and redirects c.eng.ModsDir to its worldmods/.
+// Returns true if -w was not given or resolution succeeded.
+func (c *ctx) useWorldTarget() bool {
+	if !c.world.Explicit {
+		return true
+	}
+
+	var worlds []content.ListedWorld
+	if !content.IsWorldPath(c.world.Value) {
+		worlds = c.listWorlds()
+	}
+	w, err := content.ResolveWorld(worlds, c.world.Value)
+	if err != nil {
+		c.err("%s %s: %v", c.world.origin(), c.world.Value, err)
+		return false
+	}
+
+	info, err := content.InspectWorld(w, c.eng.GamesDir, c.eng.ModsDir)
+	if err != nil {
+		c.err("reading mods of %s: %v", w.Path, err)
+		return false
+	}
+
+	loaded := make(map[string]content.ModSource, len(info.Loaded.Mods))
+	for _, m := range info.Loaded.Mods {
+		loaded[m.Name] = m.Source
+	}
+
+	disabledMods := make(map[string]bool)
+	if !info.HasEmbeddedGame && c.eng.ModsDir != "" {
+		globalMods, err := content.ScanMods(c.eng.ModsDir)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			c.err("scanning mods: %v", err)
+			return false
+		}
+		for name := range content.ProvidedModNames(globalMods) {
+			if _, ok := loaded[name]; !ok {
+				disabledMods[name] = true
+			}
+		}
+	}
+
+	c.target = &worldTarget{
+		info:         info,
+		loaded:       loaded,
+		disabledMods: disabledMods,
+	}
+	c.eng.ModsDir = info.WorldModsDir()
+
+	return true
+}
+
+func (c *ctx) disabledModNames() map[string]bool {
+	if c.target == nil {
+		return nil
+	}
+	return c.target.disabledMods
 }
 
 // listWorlds scans the install's worlds, printing any warning.

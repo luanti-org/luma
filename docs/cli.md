@@ -57,11 +57,13 @@ Installs mods, modpacks, games and texture packs from ContentDB, at their newest
     luma install -l ./mymod.zip              # a local zip
     luma install -l ./mymod -l ./other       # local folders
     luma install -l ./mineclonia-main --name mineclonia   # into the folder mineclonia
+    luma -w survival install animalia        # into the world's worldmods/
 
 | flag | meaning |
 | --- | --- |
 | `-n`, `--dry-run` | show what would be installed without changing anything |
 | `-y`, `--yes` | install dependencies without asking |
+| `-f`, `--force` | with `-w`, install even if the world already loads a mod of the same name |
 | `--no-deps` | don't install the dependencies of mods |
 | `--game` | count this game's mods as installed when resolving dependencies |
 | `-l`, `--local` | install the zip or folder at this path, can be repeated |
@@ -91,6 +93,14 @@ Mods and modpacks are installed with their hard dependencies, picked as for [mod
 As the Luanti client does, luma writes the package's `author` and `release` into its `mod.conf`, `modpack.conf`, `game.conf` or `texture_pack.conf`, so later updates can find it. Mods and texture packs also get their `name`.
 
 If a download or install fails partway, the packages already installed by this run are removed again, and luma exits with code 1.
+
+With global `-w` / `--world`, `install` targets `<world>/worldmods/` (creating it on first install):
+
+* only mods and modpacks are accepted; games and texture packs are rejected
+* dependencies are resolved against what the world loads (its game or embedded game, `worldmods/`, and enabled `mods/` unless the world has an embedded game), so `--game` can't be used with `-w`
+* a dependency that is in `mods/` but not enabled in the world is installed into `worldmods/` and noted in the install plan
+* installing a mod whose name the world already loads from its game or enabled `mods/` is refused unless `-f` / `--force` is given (`--force` never overwrites an existing folder in `worldmods/`, and warns when an enabled `mods/` mod overrides `worldmods/`)
+* `LUMA_LUANTI_WORLD` is ignored by `install`; pass `-w` explicitly
 
 ### Local packages
 
@@ -140,6 +150,8 @@ A word matches part of a package's title, its `author/name` or its short descrip
 If nothing matches, luma prints `No packages found.`, or nothing with `--names`, and exits with code 0.
 
 ## mods
+
+With global `-w` / `--world`, all `mods` commands operate on `<world>/worldmods/` and resolve dependencies against what that world loads (`--game` can't be used with `-w`, and `LUMA_LUANTI_WORLD` is ignored).
 
 ### mods list
 
