@@ -23,26 +23,23 @@ var menuHeaderStyle = lipgloss.NewStyle().Border(asciiBorder).Padding(0, 1)
 var (
 	bulbLowStyle = lipgloss.NewStyle().Width(13).
 			Foreground(lipgloss.AdaptiveColor{Light: "#8A7A2E", Dark: "#C8B145"})
-	bulbOnStyle = lipgloss.NewStyle().Width(13).
-			Foreground(lipgloss.AdaptiveColor{Light: "#B8860B", Dark: "#FFF27A"})
+	bulbOnColor   = lipgloss.AdaptiveColor{Light: "#B8860B", Dark: "#FFF27A"}
+	bulbHaloColor = lipgloss.AdaptiveColor{Light: "#DFCE82", Dark: "#5A5326"}
+	bulbOnStyle   = lipgloss.NewStyle().Foreground(bulbOnColor)
+	bulbHaloStyle = lipgloss.NewStyle().Foreground(bulbHaloColor)
+	bulbEdgeStyle = lipgloss.NewStyle().Foreground(bulbOnColor).Background(bulbHaloColor)
 	bulbBaseStyle = lipgloss.NewStyle().Width(13).
 			Foreground(lipgloss.AdaptiveColor{Light: "#5A5A5A", Dark: "#B0B0B0"})
 )
 
-const bulbLowGlass = `    .---.
-   /     \
-  |  ~~~  |
-   \     /
-    |   |`
+const bulbLowGlass = `
+    ▄▀▀▀▄
+   █ ▀▄▀ █
+   ▀▄ █ ▄▀
+    █ █ █`
 
-const bulbOnGlass = ` /  .---.  \
-   /     \
-| |  ~~~  | |
-   \     /
- \  |   |  /`
-
-const bulbBase = `    |===|
-    '---'`
+const bulbBase = `    ▀▀▀▀▀
+    ▀███▀`
 
 type bulbTickMsg struct{}
 
@@ -65,10 +62,19 @@ func (m *model) flickerBulb() tea.Cmd {
 	return bulbTick(1500, 5000)
 }
 
+func bulbOnGlass() string {
+	on, h, e := bulbOnStyle, bulbHaloStyle, bulbEdgeStyle
+	return "     " + h.Render("▄▄▄") + "     \n" +
+		"   " + h.Render("▄") + e.Render("▄") + on.Render("▀▀▀") + e.Render("▄") + h.Render("▄") + "   \n" +
+		"  " + h.Render("█") + on.Render("█ ▀▄▀ █") + h.Render("█") + "  \n" +
+		"  " + h.Render("▀") + e.Render("▀") + on.Render("▄ █ ▄") + e.Render("▀") + h.Render("▀") + "  \n" +
+		"   " + h.Render("█") + on.Render("█ █ █") + h.Render("█") + "   "
+}
+
 func bulb(on bool) string {
 	glass := bulbLowStyle.Render(bulbLowGlass)
 	if on {
-		glass = bulbOnStyle.Render(bulbOnGlass)
+		glass = bulbOnGlass()
 	}
 	return glass + "\n" + bulbBaseStyle.Render(bulbBase)
 }
