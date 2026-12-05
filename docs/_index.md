@@ -3,8 +3,8 @@ title: Luma (tool)
 editURL: https://github.com/luanti-org/luma/edit/main/docs/_index.md
 ---
 
-> [!WARNING]
-> This tool is a work in progress. Expect missing features, rough edges, changes and docs being out of date until completion.
+> [!NOTE]
+> Luma is currently in beta. Core features work, though you may still run into rough edges, bugs, or occasional changes as development continues.
 
 Luma manages the mods, games and texture packs of a Luanti install, with ContentDB integration. It also lists worlds and shows which mods each one loads. Future work includes changing worlds too.
 
