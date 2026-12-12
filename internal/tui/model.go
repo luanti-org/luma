@@ -40,6 +40,11 @@ const (
 	screenBrowseInstall
 	screenWorlds
 	screenWorldDetail
+	screenWorldPlayers
+	screenWorldPlayerDetail
+	screenWorldModStorage
+	screenWorldModStorageEntries
+	screenWorldModStorageValue
 )
 
 // Used until the first tea.WindowSizeMsg arrives.
@@ -193,6 +198,25 @@ type model struct {
 	worldInfoErr      error
 	worldCursor       int
 	worldScroll       int // first detail line shown
+
+	worldPlayers       []content.PlayerSummary
+	worldPlayersWarn   error
+	worldPlayersErr    error
+	worldPlayersCursor int
+
+	worldPlayer       content.Player
+	worldPlayerErr    error
+	worldPlayerScroll int
+
+	worldStorageMods      []content.ModStorageMod
+	worldStorageErr       error
+	worldStorageCursor    int
+	worldStorageModName   string
+	worldStorageEntries   []content.ModStorageEntry
+	worldStorageEntryErr  error
+	worldStorageEntryCur  int
+	worldStorageValScroll int
+	worldStorageValRaw    bool
 
 	bulbOn        bool
 	bulbStuttered bool // the current on stretch is the short gap inside a dip
@@ -364,6 +388,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateWorlds(keyMsg)
 	case screenWorldDetail:
 		return m.updateWorldDetail(keyMsg)
+	case screenWorldPlayers:
+		return m.updateWorldPlayers(keyMsg)
+	case screenWorldPlayerDetail:
+		return m.updateWorldPlayerDetail(keyMsg)
+	case screenWorldModStorage:
+		return m.updateWorldModStorage(keyMsg)
+	case screenWorldModStorageEntries:
+		return m.updateWorldModStorageEntries(keyMsg)
+	case screenWorldModStorageValue:
+		return m.updateWorldModStorageValue(keyMsg)
 	}
 
 	return m, nil
@@ -401,6 +435,16 @@ func (m model) View() string {
 		return m.viewWorlds()
 	case screenWorldDetail:
 		return m.viewWorldDetail()
+	case screenWorldPlayers:
+		return m.viewWorldPlayers()
+	case screenWorldPlayerDetail:
+		return m.viewWorldPlayerDetail()
+	case screenWorldModStorage:
+		return m.viewWorldModStorage()
+	case screenWorldModStorageEntries:
+		return m.viewWorldModStorageEntries()
+	case screenWorldModStorageValue:
+		return m.viewWorldModStorageValue()
 	default:
 		return m.viewMenu()
 	}

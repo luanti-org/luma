@@ -384,3 +384,26 @@ Shows a world's game and the mods it loads, grouped by where they come from:
 The world is the one named, else the [`-w`](../global-flags#--world) world, else `LUMA_LUANTI_WORLD`. A name is looked up as `world_name` first, then as a folder name, and must match only one world. A path may also point at the world's `world.mt`.
 
 A world with its own `game/` folder doesn't load `mods/` at all.
+
+### worlds dump
+
+Dumps a world's players and/or mod storage to stdout (read-only). At least one selector flag is required; running `luma worlds dump` with no selector prints flag usage and exits with code 2.
+
+    luma worlds dump -p survival              # all players
+    luma worlds dump -P alice survival        # one player
+    luma worlds dump -m survival              # all mod storage
+    luma worlds dump -M areas survival        # one mod's storage
+    luma -w survival worlds dump -p -m -j     # players and mod storage as JSON
+
+| flag | meaning |
+| --- | --- |
+| `-p`, `--players` | dump all players |
+| `-P`, `--player` | dump one named player |
+| `-m`, `--mod-storage` | dump all mod storage |
+| `-M`, `--mod` | dump one mod's storage |
+| `-j`, `--json` | output as JSON |
+
+* supports `sqlite3` and legacy `files` backends for players, mod storage, and auth; unsupported backends (such as `postgresql` or `leveldb`) are reported
+* player output includes position (in nodes), pitch/yaw, HP/breath, timestamps, `last_login` and privileges from auth (password hashes are never read), metadata, and non-empty inventory slots
+* binary mod storage keys and values are formatted as base64 rather than raw bytes
+* missing database files are treated as empty and are never created

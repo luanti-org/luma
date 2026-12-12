@@ -94,8 +94,9 @@ var commands = map[string]noun{
 		},
 	},
 	"worlds": {
-		summary: "list worlds and show what they load",
+		summary: "list worlds, show what they load, and dump players or mod storage",
 		verbs: map[string]verb{
+			"dump": {"[-p] [-P name] [-m] [-M name] [-j] [name|path]", "dump a world's players or mod storage (at least one selector flag required)", worldsDump},
 			"list": {"[--names]", "list worlds, marking the -w world", worldsList},
 			"show": {"[name|path]", "show a world's game and the mods it loads, the -w world if none is named", worldsShow},
 		},

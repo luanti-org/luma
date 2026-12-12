@@ -31,9 +31,37 @@ type World struct {
 	// EnabledMods maps the load_mod_ names not set to false/nil to their value: true or a virtual path
 	EnabledMods map[string]string
 
-	HasWorldMods    bool
-	HasEmbeddedGame bool // a game/ folder, used instead of the installed gameid
-	Backend         string
+	HasWorldMods      bool
+	HasEmbeddedGame   bool // a game/ folder, used instead of the installed gameid
+	Backend           string
+	PlayerBackend     string
+	ModStorageBackend string
+	AuthBackend       string
+}
+
+// EffectivePlayerBackend returns the configured player backend, or Luanti's fallback.
+func (w World) EffectivePlayerBackend() string {
+	return w.effectiveBackend(w.PlayerBackend, "players.sqlite")
+}
+
+// EffectiveModStorageBackend returns the configured mod storage backend, or Luanti's fallback.
+func (w World) EffectiveModStorageBackend() string {
+	return w.effectiveBackend(w.ModStorageBackend, "mod_storage.sqlite")
+}
+
+// EffectiveAuthBackend returns the configured auth backend, or Luanti's fallback.
+func (w World) EffectiveAuthBackend() string {
+	return w.effectiveBackend(w.AuthBackend, "auth.sqlite")
+}
+
+func (w World) effectiveBackend(configured, sqliteFile string) string {
+	if configured != "" {
+		return configured
+	}
+	if w.Legacy && util.FileExists(filepath.Join(w.Path, sqliteFile)) {
+		return "sqlite3"
+	}
+	return "files"
 }
 
 // WorldModsDir is the world's own mods folder, always loaded.
@@ -127,6 +155,9 @@ func readWorld(path string) World {
 	}
 	w.GameID = w.Conf["gameid"]
 	w.Backend = w.Conf["backend"]
+	w.PlayerBackend = w.Conf["player_backend"]
+	w.ModStorageBackend = w.Conf["mod_storage_backend"]
+	w.AuthBackend = w.Conf["auth_backend"]
 
 	for k, v := range w.Conf {
 		name, ok := strings.CutPrefix(k, "load_mod_")

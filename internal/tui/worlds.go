@@ -20,6 +20,8 @@ import (
 const (
 	worldActMods = iota
 	worldActInstall
+	worldActPlayers
+	worldActModStorage
 	worldActCount
 )
 
@@ -290,6 +292,10 @@ func (m model) updateWorldDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if !m.browseInstalling && !m.browseResolving {
 				return m.openBrowseForWorld(m.worldInfo.World, screenWorldDetail)
 			}
+		case worldActPlayers:
+			return m.openWorldPlayers(), nil
+		case worldActModStorage:
+			return m.openWorldModStorage(), nil
 		}
 	}
 
@@ -302,6 +308,10 @@ func worldActionLabel(action int) string {
 		return "Manage worldmods"
 	case worldActInstall:
 		return "Install mods from ContentDB"
+	case worldActPlayers:
+		return "Inspect players"
+	case worldActModStorage:
+		return "Inspect mod storage"
 	default:
 		return ""
 	}

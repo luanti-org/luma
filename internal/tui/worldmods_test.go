@@ -148,8 +148,10 @@ func TestWorldDetailRowNavigationAndActions(t *testing.T) {
 	}
 
 	view := m.View()
-	if !strings.Contains(view, "Manage worldmods") || !strings.Contains(view, "Install mods from ContentDB") {
-		t.Fatalf("expected action rows in view:\n%s", view)
+	for _, want := range []string{"Manage worldmods", "Install mods from ContentDB", "Inspect players", "Inspect mod storage"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("expected action row %q in view:\n%s", want, view)
+		}
 	}
 
 	// Move down to second row ("Install mods from ContentDB").
@@ -159,11 +161,19 @@ func TestWorldDetailRowNavigationAndActions(t *testing.T) {
 		t.Fatalf("expected cursor=1 scroll=0, got cursor=%d scroll=%d", m.worldCursor, m.worldScroll)
 	}
 
-	// Down again scrolls body.
-	next, _ = m.Update(keyType(tea.KeyDown))
-	m = next.(model)
-	if m.worldCursor != worldActInstall {
-		t.Fatalf("expected cursor to stay at 1, got %d", m.worldCursor)
+	// Move down through remaining action rows, then scroll body.
+	for _, want := range []int{worldActPlayers, worldActModStorage, worldActModStorage} {
+		next, _ = m.Update(keyType(tea.KeyDown))
+		m = next.(model)
+		if m.worldCursor != want {
+			t.Fatalf("expected cursor=%d, got %d", want, m.worldCursor)
+		}
+	}
+
+	// Move back up to "Install mods from ContentDB" and open world-scoped Browse.
+	for m.worldScroll > 0 || m.worldCursor > worldActInstall {
+		next, _ = m.Update(keyType(tea.KeyUp))
+		m = next.(model)
 	}
 
 	// Enter opens world-scoped Browse.
