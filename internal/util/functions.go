@@ -101,22 +101,33 @@ func SetConfFields(path string, fields map[string]string) error {
 		lines = strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	}
 
-	for i, line := range lines {
+	var out []string
+	seen := make(map[string]bool, len(fields))
+
+	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			out = append(out, line)
 			continue
 		}
 
 		key, _, found := strings.Cut(trimmed, "=")
 		if !found {
+			out = append(out, line)
 			continue
 		}
 
 		key = strings.TrimSpace(key)
 		if value, ok := remaining[key]; ok {
-			lines[i] = key + " = " + value
+			out = append(out, key+" = "+value)
 			delete(remaining, key)
+			seen[key] = true
+			continue
 		}
+		if seen[key] {
+			continue
+		}
+		out = append(out, line)
 	}
 
 	keys := make([]string, 0, len(remaining))
@@ -125,8 +136,8 @@ func SetConfFields(path string, fields map[string]string) error {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		lines = append(lines, k+" = "+remaining[k])
+		out = append(out, k+" = "+remaining[k])
 	}
 
-	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	return os.WriteFile(path, []byte(strings.Join(out, "\n")+"\n"), 0o644)
 }

@@ -347,7 +347,7 @@ Worlds are found the way Luanti finds them: every folder in `LUANTI_WORLD_PATH` 
 
 A server can also run a world from anywhere, set with `map-dir` in `minetest.conf`. luma reads `map-dir` from the `minetest.conf` Luanti uses by default and lists that world too, if the path is absolute. If it's missing or not a world, luma prints a warning and lists the rest. For any other world, pass its path with [`-w`](../global-flags#--world).
 
-These commands only read worlds, they never change them.
+`worlds list`, `worlds show`, `worlds dump`, and `worlds mods` without flags only read worlds. `worlds mods -e` / `-d` writes `load_mod_*` entries in `world.mt` (close any running Luanti server or client main menu first, as Luanti may overwrite `world.mt`).
 
 ### worlds list
 
@@ -384,6 +384,32 @@ Shows a world's game and the mods it loads, grouped by where they come from:
 The world is the one named, else the [`-w`](../global-flags#--world) world, else `LUMA_LUANTI_WORLD`. A name is looked up as `world_name` first, then as a folder name, and must match only one world. A path may also point at the world's `world.mt`.
 
 A world with its own `game/` folder doesn't load `mods/` at all.
+
+### worlds mods
+
+Lists mods from `mods/` with their enabled/disabled state for a world, or enables and disables them in `world.mt`.
+
+    luma worlds mods survival                       # list enabled and disabled mods/
+    luma worlds mods survival -e areas,mesecons     # enable mods or modpacks
+    luma worlds mods survival -d areas              # disable mods or modpacks
+    luma worlds mods survival -e areas -d oldmod    # enable and disable together
+    luma worlds mods survival -e areas -n           # dry run, show what would change
+    luma -w survival worlds mods -e areas           # target via global -w
+
+| flag | meaning |
+| --- | --- |
+| `-e`, `--enable` | comma-separated mods or modpacks to enable (repeatable) |
+| `-d`, `--disable` | comma-separated mods or modpacks to disable (repeatable) |
+| `-n`, `--dry-run` | show what would change without writing `world.mt` |
+| `--no-deps` | don't auto-enable installed hard dependencies |
+
+* read-only listing accepts a positional world, `-w`, or `LUMA_LUANTI_WORLD`; editing with `-e` / `-d` requires a positional world or explicit `-w` (`LUMA_LUANTI_WORLD` is ignored)
+* naming a modpack expands to all of its loadable member mods (`world.mt` stores individual `load_mod_*` entries)
+* enabling a mod auto-enables its installed hard dependencies unless `--no-deps` is given; missing dependencies are reported as warnings
+* disabling a mod that another enabled mod depends on prints a warning and still disables it
+* missing `load_mod_*` entries already enabled in `world.mt` can be disabled to clean them up
+* worlds with an embedded `game/` folder (which don't load `mods/`) and legacy `map_meta.txt`-only worlds without `world.mt` are rejected
+* close any running Luanti server or client main menu using the world before editing, as Luanti may overwrite `world.mt`
 
 ### worlds dump
 

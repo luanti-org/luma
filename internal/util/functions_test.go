@@ -285,3 +285,24 @@ func TestSetConfFieldsCreatesMissingFile(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestSetConfFieldsDeduplicatesKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "world.mt")
+	orig := "gameid = minetest\nload_mod_foo = true\nload_mod_bar = true\nload_mod_foo = mods/foo\n"
+	if err := os.WriteFile(path, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetConfFields(path, map[string]string{"load_mod_foo": "false"}); err != nil {
+		t.Fatalf("SetConfFields: %v", err)
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "gameid = minetest\nload_mod_foo = false\nload_mod_bar = true\n"
+	if string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

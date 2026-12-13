@@ -18,7 +18,8 @@ import (
 
 // Action rows shown on the world detail screen, in cursor order.
 const (
-	worldActMods = iota
+	worldActConfigMods = iota
+	worldActMods
 	worldActInstall
 	worldActPlayers
 	worldActModStorage
@@ -146,7 +147,11 @@ func (m model) openWorldDetail(w content.World) model {
 }
 
 func (m model) refreshWorldDetail() model {
-	m.worldInfo, m.worldInfoErr = content.InspectWorld(m.worldInfo.World, m.engInfo.GamesDir, m.engInfo.ModsDir)
+	w := m.worldInfo.World
+	if fresh, err := content.ScanWorld(w.Path); err == nil {
+		w = fresh
+	}
+	m.worldInfo, m.worldInfoErr = content.InspectWorld(w, m.engInfo.GamesDir, m.engInfo.ModsDir)
 	m.worldScroll = min(m.worldScroll, m.worldMaxScroll())
 	return m
 }
@@ -286,6 +291,8 @@ func (m model) updateWorldDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 		switch m.worldCursor {
+		case worldActConfigMods:
+			return m.openWorldModConfig(), nil
 		case worldActMods:
 			return m.openWorldMods(m.worldInfo.World)
 		case worldActInstall:
@@ -304,6 +311,8 @@ func (m model) updateWorldDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func worldActionLabel(action int) string {
 	switch action {
+	case worldActConfigMods:
+		return "Configure mods"
 	case worldActMods:
 		return "Manage worldmods"
 	case worldActInstall:
