@@ -295,3 +295,47 @@ func TestListWorldsNoDefaultDir(t *testing.T) {
 		t.Errorf("ListWorlds = %+v, %v, want one env world", worlds, err)
 	}
 }
+
+func TestInspectWorldGameSuffixAndAlias(t *testing.T) {
+	root := t.TempDir()
+	gamesDir := filepath.Join(root, "games")
+	modsDir := filepath.Join(root, "mods")
+
+	// minetest_game installed, world has gameid = minetest
+	writeFile(t, filepath.Join(gamesDir, "minetest_game", "game.conf"), "title = Minetest Game\n")
+	writeFile(t, filepath.Join(gamesDir, "minetest_game", "mods", "default", "init.lua"), "")
+	w1Dir := filepath.Join(root, "w1")
+	writeFile(t, filepath.Join(w1Dir, "world.mt"), "gameid = minetest\n")
+	w1, err := ScanWorld(w1Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info1, err := InspectWorld(w1, gamesDir, modsDir)
+	if err != nil {
+		t.Fatalf("InspectWorld(minetest): %v", err)
+	}
+	if !info1.GameInstalled || info1.GamePath != filepath.Join(gamesDir, "minetest_game") {
+		t.Errorf("minetest -> minetest_game: installed=%v path=%q", info1.GameInstalled, info1.GamePath)
+	}
+	if len(info1.Loaded.Mods) != 1 || info1.Loaded.Mods[0].Name != "default" {
+		t.Errorf("expected default mod loaded from minetest_game, got %+v", info1.Loaded.Mods)
+	}
+
+	// plain folder "foo" installed with alias, world has gameid = foo_game or alias
+	writeFile(t, filepath.Join(gamesDir, "foo", "game.conf"), "title = Foo\naliases = legacy_foo_game\n")
+	for _, gameID := range []string{"foo_game", "legacy_foo", "legacy_foo_game"} {
+		wDir := filepath.Join(root, "w_"+gameID)
+		writeFile(t, filepath.Join(wDir, "world.mt"), "gameid = "+gameID+"\n")
+		w, err := ScanWorld(wDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := InspectWorld(w, gamesDir, modsDir)
+		if err != nil {
+			t.Fatalf("InspectWorld(%s): %v", gameID, err)
+		}
+		if !info.GameInstalled || info.GamePath != filepath.Join(gamesDir, "foo") {
+			t.Errorf("%s -> foo: installed=%v path=%q", gameID, info.GameInstalled, info.GamePath)
+		}
+	}
+}

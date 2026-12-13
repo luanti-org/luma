@@ -115,9 +115,7 @@ func InspectWorld(w World, gamesDir, modsDir string) (WorldInfo, error) {
 	if w.HasEmbeddedGame {
 		info.GamePath, info.GameInstalled = w.EmbeddedGameDir(), true
 	} else if w.GameID != "" {
-		// findSubgame matches the game's folder name
-		path := filepath.Join(gamesDir, w.GameID)
-		if dirExists(path) {
+		if path, ok := FindGameDir(gamesDir, w.GameID); ok {
 			info.GamePath, info.GameInstalled = path, true
 		}
 	}

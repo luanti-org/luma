@@ -181,8 +181,9 @@ Texture packs with no author or release in their `texture_pack.conf` can't be ma
 
 ## Worlds
 
-The worlds screen lists the worlds with their game and where they were found, the same list as [`luma worlds list`](../cli#worlds-list). Press `enter` on a world to see its game, the mods it loads (as [`luma worlds show`](../cli#worlds-show) does), and four actions:
+The worlds screen lists the worlds with their game and where they were found, the same list as [`luma worlds list`](../cli#worlds-list). Press `enter` on a world to see its game, the mods it loads (as [`luma worlds show`](../cli#worlds-show) does), and five actions:
 
+* **Configure mods** opens a toggle list of mods and modpacks in `mods/` (plus any missing `load_mod_*` entries in `world.mt`). Press `space` or `enter` to toggle, `left`/`right` (or `tab`) to collapse or expand a modpack, `s` to save changes to `world.mt`, and `esc` to go back (press `esc` twice to discard unsaved changes). Enabling a mod auto-enables its installed hard dependencies; disabling a mod required by another enabled mod shows a warning.
 * **Manage worldmods** opens the [mods screen](#mods) scoped to the world's `worldmods/` folder, to check for updates, update worldmods, inspect their dependencies, or install new mods. Dependencies are resolved against all mods the world loads (its game, `worldmods/` and enabled `mods/`).
 * **Install mods from ContentDB** opens [Browse ContentDB](#browse-contentdb) locked to mods and installing into the world's `worldmods/` folder. If a mod is already loaded by the world from its game or from `mods/`, a warning is shown before installing.
 * **Inspect players** lists the world's players (read-only) with HP, node position and last login; pressing `enter` on a player opens a scrollable view of their stats, timestamps, privileges, metadata and inventories.

@@ -143,26 +143,26 @@ func TestWorldDetailRowNavigationAndActions(t *testing.T) {
 	m := New(eng, nil, "").openWorldDetail(w)
 	m.browsePackages = []contentdb.Package{} // avoid network fetch in openBrowseForWorld
 
-	if m.screen != screenWorldDetail || m.worldCursor != worldActMods {
+	if m.screen != screenWorldDetail || m.worldCursor != worldActConfigMods {
 		t.Fatalf("unexpected initial state: screen=%v cursor=%d", m.screen, m.worldCursor)
 	}
 
 	view := m.View()
-	for _, want := range []string{"Manage worldmods", "Install mods from ContentDB", "Inspect players", "Inspect mod storage"} {
+	for _, want := range []string{"Configure mods", "Manage worldmods", "Install mods from ContentDB", "Inspect players", "Inspect mod storage"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("expected action row %q in view:\n%s", want, view)
 		}
 	}
 
-	// Move down to second row ("Install mods from ContentDB").
+	// Move down to second row ("Manage worldmods").
 	next, _ := m.Update(keyType(tea.KeyDown))
 	m = next.(model)
-	if m.worldCursor != worldActInstall || m.worldScroll != 0 {
-		t.Fatalf("expected cursor=1 scroll=0, got cursor=%d scroll=%d", m.worldCursor, m.worldScroll)
+	if m.worldCursor != worldActMods || m.worldScroll != 0 {
+		t.Fatalf("expected cursor=%d scroll=0, got cursor=%d scroll=%d", worldActMods, m.worldCursor, m.worldScroll)
 	}
 
 	// Move down through remaining action rows, then scroll body.
-	for _, want := range []int{worldActPlayers, worldActModStorage, worldActModStorage} {
+	for _, want := range []int{worldActInstall, worldActPlayers, worldActModStorage, worldActModStorage} {
 		next, _ = m.Update(keyType(tea.KeyDown))
 		m = next.(model)
 		if m.worldCursor != want {

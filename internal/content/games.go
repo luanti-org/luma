@@ -3,6 +3,8 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/luanti-org/luma/internal/util"
 )
@@ -18,7 +20,8 @@ type Game struct {
 	Title       string
 	Description string
 	Author      string
-	Release     int // from game.conf's `release`; 0 if absent
+	Release     int      // from game.conf's `release`; 0 if absent
+	Aliases     []string // normalized aliases from game.conf's `aliases`
 
 	Dir  string
 	Path string
@@ -77,6 +80,66 @@ func scanGameDir(dir, path string) Game {
 	g.Description = conf["description"]
 	g.Author = conf["author"]
 	g.Release = util.ParseIntField(conf, "release")
+	if raw := conf["aliases"]; raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if alias := strings.TrimSpace(part); alias != "" {
+				g.Aliases = append(g.Aliases, NormalizeGameID(alias))
+			}
+		}
+	}
 
 	return g
+}
+
+// NormalizeGameID strips the "_game" suffix the engine ignores in game folder names.
+func NormalizeGameID(id string) string {
+	if short := strings.TrimSuffix(id, "_game"); short != "" {
+		return short
+	}
+	return id
+}
+
+// FindGame matches id against games by exact folder name, normalized ID (ignoring
+// a trailing "_game"), or game.conf aliases, matching the engine's findSubgame.
+func FindGame(games []Game, id string) (Game, bool) {
+	if id == "" {
+		return Game{}, false
+	}
+	for _, g := range games {
+		if g.ID == id {
+			return g, true
+		}
+	}
+	want := NormalizeGameID(id)
+	for _, g := range games {
+		if NormalizeGameID(g.ID) == want {
+			return g, true
+		}
+	}
+	for _, g := range games {
+		if slices.Contains(g.Aliases, want) {
+			return g, true
+		}
+	}
+	return Game{}, false
+}
+
+// FindGameDir locates the installed game folder for id under gamesDir.
+func FindGameDir(gamesDir, id string) (string, bool) {
+	if gamesDir == "" || id == "" {
+		return "", false
+	}
+	want := NormalizeGameID(id)
+	for _, name := range []string{id, want, want + "_game"} {
+		path := filepath.Join(gamesDir, name)
+		if dirExists(path) {
+			return path, true
+		}
+	}
+	games, err := ScanGames(gamesDir)
+	if err != nil {
+		return "", false
+	}
+	g, ok := FindGame(games, id)
+	return g.Path, ok
 }

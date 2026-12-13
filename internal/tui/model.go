@@ -40,6 +40,7 @@ const (
 	screenBrowseInstall
 	screenWorlds
 	screenWorldDetail
+	screenWorldModConfig
 	screenWorldPlayers
 	screenWorldPlayerDetail
 	screenWorldModStorage
@@ -198,6 +199,16 @@ type model struct {
 	worldInfoErr      error
 	worldCursor       int
 	worldScroll       int // first detail line shown
+
+	worldModCfg               content.WorldModConfig
+	worldModCfgErr            error
+	worldModCfgOrig           map[string]bool
+	worldModCfgEnabled        map[string]bool
+	worldModCfgExpanded       map[string]bool
+	worldModCfgCursor         int
+	worldModCfgMsg            string
+	worldModCfgWarn           bool
+	worldModCfgConfirmDiscard bool
 
 	worldPlayers       []content.PlayerSummary
 	worldPlayersWarn   error
@@ -388,6 +399,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateWorlds(keyMsg)
 	case screenWorldDetail:
 		return m.updateWorldDetail(keyMsg)
+	case screenWorldModConfig:
+		return m.updateWorldModConfig(keyMsg)
 	case screenWorldPlayers:
 		return m.updateWorldPlayers(keyMsg)
 	case screenWorldPlayerDetail:
@@ -435,6 +448,8 @@ func (m model) View() string {
 		return m.viewWorlds()
 	case screenWorldDetail:
 		return m.viewWorldDetail()
+	case screenWorldModConfig:
+		return m.viewWorldModConfig()
 	case screenWorldPlayers:
 		return m.viewWorldPlayers()
 	case screenWorldPlayerDetail:
